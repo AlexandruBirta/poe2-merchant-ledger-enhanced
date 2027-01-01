@@ -15,8 +15,8 @@ every sale.
 - 💰 **Remembers every price** and adds up what solo and guild tabs earned
 - 🔒 **Stays on your PC:** no account, no login, no internet connection
 
-> ✅ **Version 1.0.2 is the stable version.** Recording was tried in the real game at 2560 x 1440 with ten tabs. Labels were tested
-> with screenshots so far, so compare the first ones with what you know.
+> ✅ **Version 1.0.2 is the stable version.** Recording ten tabs and labelling a real sale both worked in the
+> real game at 2560 x 1440.
 
 **Contents:** [Before you start](#-before-you-start) · [Install](#-install) · [First use](#-first-use) ·
 [Every day](#-every-day) · [Keys](#-keys) · [Labels](#-what-the-labels-mean) ·

@@ -3,7 +3,8 @@
 ## State
 
 Version 1.0.2, 1 January 2027, **stable**. 752 tests, clean on Python 3.12 and 3.14. A full recording of ten tabs worked in the real game,
-and the saved data was checked: no gaps, overlaps or wrong sizes. **Not yet confirmed in the game: the label of a new sale (F7).**
+and the saved data was checked: no gaps, overlaps or wrong sizes. The first new sale got the right label by name
+and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new sale.
 
 ## How it got here
 
@@ -50,6 +51,6 @@ works without setup for 2560x1440; default look that can be changed; everything 
 
 ## Open
 
-- [ ] The first new sale in the real game (`TODO.md`, part 5) and the rest of the hand test, then fix the readers with the new pictures as tests
+- [ ] A `HOVER` row in the real game (`TODO.md`, part 5) and the rest of the hand test, then fix the readers with the new pictures as tests
 - [ ] Update Pillow to 13.1.0 and Qt to 6.12.2 when they are out
 - [ ] Split `Intake._accept`, the hardest function to follow, without changing what it does
