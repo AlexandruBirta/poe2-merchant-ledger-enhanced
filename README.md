@@ -165,6 +165,7 @@ Open the app's window → **Status**. Each line with a ✗ says what to do.
 | `Open a merchant tab first` | The whole tab must be visible. Turn HDR off |
 | `Move the mouse off the grid` | An item popup hides part of the tab. Move the mouse away and press the key again |
 | `Could not read the tab names` | Use only `Solo` or `Guild` with a number, rising from left to right |
+| `Price not readable` | Scroll a little and press F7 again. Currencies the app does not know are refused, not guessed |
 | `Rows were skipped` | Scroll up until about 3 rows you have already read are visible |
 | Ctrl+C does not turn an item green | Keep the mouse still on the item. The bar shows the reason |
 | `Modifier details are missing` | Try Ctrl+Alt+C |

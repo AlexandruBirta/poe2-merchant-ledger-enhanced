@@ -109,11 +109,13 @@ def test_damaged_currency_name_is_not_a_price(img_a):
         assert price is None or price == row.price
 
 
-def test_rare_currency_is_read(img_a):
+@pytest.mark.parametrize("font", ["georgia", "times"])
+@pytest.mark.parametrize("name", ["Orb of Alchemy", "Regal Orb", "Mirror of Kalandra", "Greater Chaos Orb"])
+def test_rare_currency_is_read(img_a, name, font):
     row = next(r for r in read_history(img_a).rows if r.name.startswith("GLYPH"))
     draw = ImageDraw.Draw(img_a)
     draw.rectangle((1074, row.price_y - 8, 1400, row.price_y + 26), fill=(12, 12, 12))
-    font = ImageFont.truetype("C:/Windows/Fonts/georgia.ttf", 23)
-    draw.text((1077, row.price_y - 5), "ORB OF ALCHEMY", font=font, fill=(200, 200, 200))
+    letters = ImageFont.truetype(f"C:/Windows/Fonts/{font}.ttf", 23)
+    draw.text((1077, row.price_y - 5), name.upper(), font=letters, fill=(200, 200, 200))
     price = next(r for r in read_history(img_a).rows if r.name == row.name).price
-    assert price == Price(Decimal(10), "Orb Of Alchemy")
+    assert price == Price(Decimal(10), name)
