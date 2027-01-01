@@ -3,7 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from helpers import at, full_screen, item
+from helpers import at, full_screen, icon, item
 from PIL import Image, ImageDraw
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget
@@ -155,7 +155,7 @@ def stored(w, tab="Guild 3", name="Glyph Scar Sapphire", price="10 chaos", state
         known = Tab(w.store.next_id(), tab, tab.split()[0].upper(), at(minute), True, False)
         w.store.data.tabs.append(known)
     entry = StoredItem(
-        w.store.next_id(), known.id, tab, known.group, 0, 0, 1, 1, b"", item(name, price, stat), at(minute),
+        w.store.next_id(), known.id, tab, known.group, 0, 0, 1, 1, icon(10), item(name, price, stat), at(minute),
         at(minute), None, state)  # fmt: skip
     w.store.data.items.append(entry)
     return entry
@@ -708,3 +708,45 @@ def test_running_recording_says_how_to_stop_it(w, merchant):
     w.key("record_all", merchant)
     w.key("check")
     assert "Click Record all to stop" in w.message
+
+
+@pytest.mark.parametrize("action,names,end", [
+    ("record_tab", ["Solo 7"], "Recording stopped"),
+    ("record_all", [f"Solo {n}" for n in range(1, 8)] + ["Guild 1", "Guild 2", "Guild 3"], "All"),
+])  # fmt: skip
+def test_removing_the_last_open_tab_ends_the_recording(w, merchant, action, names, end):
+    w.key(action, merchant)
+    for name in names:
+        w.c.skip(name)
+    assert w.c.flow.mode is None and w.view is None and not w.overlay.isVisible()
+    assert w.message.startswith(end) and w.bar.buttons[action].property("state") != "running"
+
+
+def test_removing_another_tab_keeps_the_recording(w, merchant):
+    w.key("record_all", merchant)
+    w.c.skip("Solo 1")
+    assert w.c.flow.mode == "all" and "F10" in w.message and w.bar.counter("record_all") == "9"
+
+
+def test_removing_another_tab_keeps_recording_one_tab(w, merchant):
+    w.key("record_tab", merchant)
+    w.c.skip("Solo 1")
+    assert w.c.flow.mode == "current" and "F8" in w.message
+
+
+def test_copy_after_a_lost_calibration(w, merchant, text_t):
+    w.key("record_tab", merchant)
+    moved = Image.new("RGB", merchant.size)
+    moved.paste(merchant, (3, 0))
+    ImageDraw.Draw(moved).rectangle((300, 500, 600, 800), fill=(5, 5, 5))
+    w.key("check", moved)
+    w.copy(text_t, (0, 0))
+    assert w.c.health.problem is None
+
+
+def test_bar_follows_a_smaller_game_window(w, merchant):
+    w.key("record_tab", merchant)
+    w.game = GameWindow(0, 0, 1920, 1080)
+    w.c.game_tick()
+    place = w.bar.rect_on_screen()
+    assert place.y + place.h <= 1080

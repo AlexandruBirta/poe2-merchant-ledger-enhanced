@@ -10,17 +10,6 @@ from PIL import Image, ImageOps
 from ledger.items import CURRENCIES, Price, canonical
 from ledger.ocr import Line, PanelNotOpen, ReadError, read_lines
 
-__all__ = [
-    "HistoryPage",
-    "PanelNotOpen",
-    "Popup",
-    "ReadError",
-    "Row",
-    "read_history",
-    "read_popup",
-    "stats_agree",
-]
-
 LIST = (903, 80, 1523, 1155)
 NAME_X = 1004
 ROW_PITCH = 93.65
@@ -157,9 +146,13 @@ def _amount(text: str) -> Decimal | None:
     return Decimal(digits) if digits.isdigit() and int(digits) > 0 else None
 
 
-def _scrollbar(window: Image.Image) -> tuple[bool, bool, float, bool]:
+def _bar_pixels(window: Image.Image, brighter_than: int) -> np.ndarray:
     column = np.asarray(window.crop((BAR_X, BAR_TOP, BAR_X + 1, BAR_BOTTOM)), dtype=int).sum(axis=2)[:, 0]
-    bright = np.flatnonzero(column > 150)
+    return np.flatnonzero(column > brighter_than)
+
+
+def _scrollbar(window: Image.Image) -> tuple[bool, bool, float, bool]:
+    bright = _bar_pixels(window, 150)
     if not len(bright):
         return True, True, 0.0, False
     first, last, track = int(bright[0]), int(bright[-1]), BAR_BOTTOM - BAR_TOP
@@ -172,8 +165,7 @@ def _scrollbar(window: Image.Image) -> tuple[bool, bool, float, bool]:
 
 def scroll_handles(window: Image.Image) -> list[tuple[int, int]]:
     """Top and height of everything bright on the scrollbar. Behind a popup the handle is darker."""
-    column = np.asarray(window.crop((BAR_X, BAR_TOP, BAR_X + 1, BAR_BOTTOM)), dtype=int).sum(axis=2)[:, 0]
-    bright = np.flatnonzero(column > 60)
+    bright = _bar_pixels(window, 60)
     parts = np.split(bright, np.flatnonzero(np.diff(bright) > 3) + 1)
     return [(int(p[0]), int(p[-1] - p[0]) + 1) for p in parts if len(p) > 20]
 

@@ -16,7 +16,7 @@ BUTTONS = {
     "record_all": ("Record all", "Record all: record every tab, one after the other"),
     "check": ("Check", "Check: label sales, or look for sold and new items in the open tab"),
     "prices": ("Prices", "Prices: show all recorded prices"),
-    "overlay": ("Hide", "Overlay: hide or show everything"),
+    "overlay": ("Hide", "Hide: hide or show everything"),
 }
 IDLE_MS = 20_000
 WIDE = 620  # below this width, at 100%, only icons are shown
@@ -102,10 +102,6 @@ class Bar(QWidget):
 
     def set_scale(self, percent: int) -> None:
         self.settings.bar_scale = max(70, min(200, percent))
-        self._replace()
-
-    def set_width(self, width: int) -> None:
-        self.settings.bar_width = max(round(220 * self._factor), width)
         self._replace()
 
     def counter(self, action: str) -> str:

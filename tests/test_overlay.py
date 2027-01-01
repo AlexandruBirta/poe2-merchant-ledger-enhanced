@@ -9,7 +9,7 @@ from ledger.bar import BUTTONS, Bar
 from ledger.flow import TabBar, View
 from ledger.history import Row
 from ledger.layout import BAR_AREA, Rect, expected_layout
-from ledger.overlay import COLOURS, Label, Overlay, contrast, item_rect, label_position, slot_font
+from ledger.overlay import COLOURS, Label, Overlay, item_rect, label_position, slot_font
 from ledger.recording import SoldSlot
 from ledger.settings import Look, Settings
 from ledger.win import GameWindow
@@ -74,6 +74,18 @@ def test_mouse_passes_through(overlay):
 def test_colours():
     assert COLOURS["GUILD"] == "#7B2FBE" and COLOURS["SOLO"] == "#237A33"
     assert COLOURS["HOVER"] == COLOURS["UNKNOWN"] == "#8F5A0A"
+
+
+def contrast(front: str, back: str) -> float:
+    """Contrast ratio after WCAG 2. Readable text needs 4.5."""
+
+    def light(colour: str) -> float:
+        parts = [int(colour[n : n + 2], 16) / 255 for n in (1, 3, 5)]
+        parts = [p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+    high, low = sorted((light(front), light(back)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
 
 
 @pytest.mark.parametrize("front,back", [
@@ -199,7 +211,8 @@ def test_bar_scales(bar, wanted, kept):
 
 def test_narrow_bar_shows_icons_only(bar):
     assert "Check" in bar.buttons["check"].text() and "F7" in bar.buttons["check"].text()
-    bar.set_width(320)
+    bar.settings.bar_width = 320
+    bar.place(GAME, LAYOUT)
     assert bar.buttons["check"].text() == "" and "Check" in bar.buttons["check"].toolTip()
     assert "F7" in bar.buttons["check"].toolTip()
 

@@ -28,7 +28,8 @@ def add(data, tab, price="10 chaos", state="present", col=0, row=0, name="Glyph 
 def test_lines_sorted_by_tab_then_slot(data):
     add(data, "Guild 1"), add(data, "Solo 10"), add(data, "Solo 2", row=1), add(data, "Solo 2", col=3)
     assert [(x.tab, x.place) for x in price_list(data)] == [
-        ("Solo 2", "row 1, 4"), ("Solo 2", "row 2, 1"), ("Solo 10", "row 1, 1"), ("Guild 1", "row 1, 1")]  # fmt: skip
+        ("Solo 2", "row 1, column 4"), ("Solo 2", "row 2, column 1"),
+        ("Solo 10", "row 1, column 1"), ("Guild 1", "row 1, column 1")]  # fmt: skip
 
 
 def test_statuses(data):

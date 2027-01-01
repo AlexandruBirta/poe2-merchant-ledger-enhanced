@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from ledger.items import Item, same_item
+from ledger.items import Item, canonical, same_item
 from ledger.ocr import ReadError
 from ledger.store import Store, StoredItem, Tab
 from ledger.tabs import SAME_ICON, GridItem, TabReading, icon_difference, only_light_differs
@@ -110,7 +110,32 @@ class Recorder:
         col, row = cell
         return next((i for i in self._present() if 0 <= col - i.col < i.w and 0 <= row - i.row < i.h), None)
 
+    def _correct_sales(self, reading: TabReading, now: datetime) -> None:
+        """Of two items with one name and price, the list cannot tell which was sold. The tab shows which one left."""
+        seen = {(i.col, i.row, i.w, i.h): i.icon for i in reading.items}
+
+        def is_seen(stored: StoredItem) -> bool:
+            icon = seen.get((stored.col, stored.row, stored.w, stored.h))
+            return icon is not None and icon_difference(stored.icon, icon) <= SAME_ICON
+
+        taken = {(i.col, i.row) for i in self._present()}
+        items = {i.id: i for i in self.store.data.items if i.tab_id == self._tab.id and i.item}
+        for sale in self.store.data.sales:
+            paired = items.get(sale.item_id)
+            if paired is None or paired.state != "sold" or paired.gone_at:
+                continue
+            if sale.confirmed or (paired.col, paired.row) in taken or not is_seen(paired):
+                paired.gone_at = now
+                continue
+            offer = canonical(paired.item.name), paired.item.price
+            for other in self._present():
+                same = other.item and (canonical(other.item.name), other.item.price) == offer
+                if same and other.recorded_at <= sale.first_seen and not is_seen(other):
+                    paired.state, other.state, other.gone_at, sale.item_id = "present", "sold", now, other.id
+                    break
+
     def _compare(self, tab: Tab, reading: TabReading, now: datetime) -> tuple[list[StoredItem], int]:
+        self._correct_sales(reading, now)
         known = {(i.col, i.row, i.w, i.h): i for i in self._present()}
         gone, nameless = [], 0
         for seen in reading.items:

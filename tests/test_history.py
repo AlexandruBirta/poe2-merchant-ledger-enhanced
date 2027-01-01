@@ -3,8 +3,9 @@ from decimal import Decimal
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from ledger.history import PanelNotOpen, ReadError, _amount, read_history
+from ledger.history import _amount, read_history
 from ledger.items import Price, canonical
+from ledger.ocr import PanelNotOpen, ReadError
 
 NAMES_A = ["Cremating Amethyst Ring of the Bear", "Flaring Amethyst Ring of the Tempest", "Ventor's Gamble Gold Ring",
   "Armageddon Bliss Sapphire", "Glyph Scar Sapphire", "Surefooted Sigil Jade Amulet", "Greymake Brimmed Helm",

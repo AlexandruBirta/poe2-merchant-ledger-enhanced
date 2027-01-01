@@ -117,7 +117,7 @@ def test_prices_window_lists_and_filters(prices):
     prices.open_at(Rect(100, 100, 680, 900))
     table = prices.panel.table
     assert [r[0] for r in rows(table)] == ["Solo 1", "Solo 1", "Solo 3", "Guild 1"]
-    assert rows(table)[0][1:5] == ["row 1, 1", "Glyph Scar0 Sapphire", "10 chaos", "in tab"]
+    assert rows(table)[0][1:5] == ["row 1, column 1", "Glyph Scar0 Sapphire", "10 chaos", "in tab"]
     prices.panel.tab_filter.setCurrentText("Solo")
     assert len(rows(table)) == 3
     prices.panel.status_filter.setCurrentText("sold?")
@@ -217,7 +217,7 @@ def test_sales_page_and_start_again(program, monkeypatch):
     assert rows(p.window.sales_table)[0][:3] == ["Glyph Scar2 Sapphire", "3 exalted", "Guild 1"]
     monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
     called = []
-    monkeypatch.setattr(p.controller.intake, "start_again", called.append)
+    monkeypatch.setattr(p.controller.intake, "start_again", lambda: called.append(1))
     p.window.start_again.click()
     assert len(called) == 1
 
@@ -701,3 +701,27 @@ def test_smallest_window_cuts_nothing_off_at_the_side(program):
         page = window.pages.widget(number)
         areas = [page] if isinstance(page, QScrollArea) else page.findChildren(QScrollArea)
         assert all(area.horizontalScrollBar().maximum() == 0 for area in areas), number
+
+
+def test_solved_key_problem_leaves_the_help_page(program):
+    p = program()
+    p.controller.set_key_problem("check", "F7 is used by another program")
+    assert p.window.change_key("check", "F9") == ""
+    assert not any(p.controller.health.key_problems.values())
+
+
+def test_choice_follows_the_item_not_the_row(program):
+    p = program()
+    panel = p.window.panel
+    panel.table.selectRow(0)
+    chosen = panel._chosen_id()
+    p.store.data.items = [i for i in p.store.data.items if i.id != chosen]
+    panel.refresh()
+    assert panel._chosen_id() is None and not panel.not_sold.isEnabled()
+
+
+def test_hidden_item_is_not_chosen(program):
+    panel = program().window.panel
+    panel.table.selectRow(0)
+    panel.search.setText("no such item")
+    assert panel._chosen_id() is None and not panel.not_sold.isEnabled()

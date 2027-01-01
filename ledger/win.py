@@ -78,10 +78,6 @@ def to_logical(pixels: float, scaling: float) -> float:
     return pixels / scaling
 
 
-def to_physical(units: float, scaling: float) -> float:
-    return units * scaling
-
-
 def parse_keys(text: str) -> tuple[int, int]:
     """Modifiers and key code of a text such as F7 or Ctrl+Shift+K."""
     *modifiers, key = [part.strip() for part in text.split("+")]

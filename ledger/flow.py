@@ -11,6 +11,7 @@ from ledger.tabs import GridItem, StripTab, TabReading
 
 GROUPS = ("Solo", "Guild")
 ACTION = {"current": "record_tab", "all": "record_all"}
+STOPPED = "Recording stopped. Everything copied is kept"
 
 
 @dataclass(frozen=True)
@@ -77,7 +78,7 @@ class Flow:
         self.recorder.pause()
         self.store.data.round = None
         self.store.save()
-        self._view = View("Recording stopped. Everything copied is kept", running=False)
+        self._view = View(STOPPED, running=False)
         return self._view
 
     def leave_grid(self) -> View:
@@ -86,19 +87,24 @@ class Flow:
         self._view = replace(self._view, message=message, red=(), green=(), sold=())
         return self._view
 
-    def skip(self, name: str) -> None:
+    def skip(self, name: str) -> View:
         """This tab does not exist, or no longer."""
         tab = self._tab(name)
         if tab is None:
             tab = Tab(self.store.next_id(), name, name.split()[0].upper(), None, False, True)
             self.store.data.tabs.append(tab)
         tab.skipped = True
-        if self.recorder.is_on(name):
-            self.leave_grid()
+        self.recorder.pause()
         self.recorder.remove_tab(tab)
-        if self.mode == "all" and not self._left():
-            self.store.data.round = None
+        left = self._left() if self.mode == "all" else ()
+        message = ""
+        if self.mode == "all" and not left:
+            self.store.data.round, message = None, self._all_recorded()
+        elif self.mode == "current" and not self._is_open():
+            self.store.data.round, message = None, STOPPED
         self.store.save()
+        self._view = View(message, left=left, running=self.mode is not None)
+        return self._view
 
     def _show(self, outcome: Outcome) -> View:
         message, running, mode = outcome.message, True, self.mode
@@ -109,8 +115,7 @@ class Flow:
         elif outcome.complete and not left:
             running = False
             if mode == "all":
-                count = sum(not t.skipped for t in self.store.data.tabs)
-                message = f"All {count} tabs recorded"
+                message = self._all_recorded()
             self.store.data.round = None
             self.store.save()
         elif outcome.complete:
@@ -128,6 +133,15 @@ class Flow:
     def _is_done(self, name: str) -> bool:
         tab = self._tab(name)
         return bool(tab and tab.complete and tab.recorded_at and tab.recorded_at >= self.store.data.round.started_at)
+
+    def _is_open(self) -> bool:
+        """Is a tab of this recording still unfinished?"""
+        start = self.store.data.round.started_at
+        tabs = (t for t in self.store.data.tabs if t.recorded_at and t.recorded_at >= start)
+        return any(not t.complete and not t.skipped for t in tabs)
+
+    def _all_recorded(self) -> str:
+        return f"All {sum(not t.skipped for t in self.store.data.tabs)} tabs recorded"
 
     def _tab(self, name: str) -> Tab | None:
         return next((t for t in self.store.data.tabs if t.name == name), None)

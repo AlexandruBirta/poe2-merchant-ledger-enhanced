@@ -300,7 +300,7 @@ def test_short_list(intake, store):
 
 def test_start_again(intake, store):
     intake.add(page(newest_first(40)), at(0))
-    intake.start_again(at(1))
+    intake.start_again()
     result = intake.add(page(newest_first(80)), at(2))
     assert "Starting point" in result.message
     assert all(s.baseline for s in store.data.sales) and len(store.data.sales) == 22
@@ -453,7 +453,7 @@ def test_new_sales_are_counted_for_each_check(intake, store):
 
 def test_start_again_needs_the_top(intake, store):
     intake.add(page(newest_first(40)), at(0))
-    intake.start_again(at(1))
+    intake.start_again()
     assert intake.add(page(newest_first(50), 5), at(2)).status == "not_top"
 
 

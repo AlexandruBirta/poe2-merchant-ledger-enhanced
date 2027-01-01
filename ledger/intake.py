@@ -38,7 +38,7 @@ class Intake:
         self._finished = True
         self._baseline_next = False
 
-    def start_again(self, now: datetime) -> None:
+    def start_again(self) -> None:
         """The next check sets a new starting point. Sales already stored are kept."""
         self._baseline_next = True
         self.started_at = None
@@ -265,7 +265,7 @@ class Intake:
             return result("skipped", SKIPPED)
         if stretch[-1].gap_below and not stretch[-1].baseline:
             return result("more", f"{self._new_count} new sales read. Keep scrolling")
-        known = any(self.started_at is None or s.first_seen < self.started_at for s in stretch)
+        known = any(s.first_seen < self.started_at for s in stretch)
         if known and not closed:
             return result("reached", "All new sales read")
         if at_end:

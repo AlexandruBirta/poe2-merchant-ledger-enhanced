@@ -7,7 +7,7 @@ from functools import cache
 
 CURRENCIES = {"chaos": "Chaos Orb", "exalted": "Exalted Orb", "divine": "Divine Orb"}
 
-_RANGE = re.compile(r"(\d+(?:\.\d+)?)\(-?\d+(?:\.\d+)?(?:-{1,2}\d+(?:\.\d+)?)?\)")
+_RANGE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\(-?\d+(?:\.\d+)?(?:-{1,2}\d+(?:\.\d+)?)?\)")
 _TAG = re.compile(r" \((?:implicit|enchant|rune|added rune|crafted|desecrated|fractured)\)$")
 _OPTIONS = re.compile(r"(?<=[A-Za-z])\([^)]*\)$")
 _UNSCALABLE = re.compile(r"\s*\u2014 Unscalable Value")
@@ -28,9 +28,7 @@ class Price:
 @dataclass(frozen=True)
 class Item:
     item_class: str
-    rarity: str
     name: str
-    item_level: int | None
     stats: tuple[str, ...]
     price: Price | None
     raw: str
@@ -56,13 +54,10 @@ def parse_item(text: str) -> Item:
     has_headings = any(line.startswith("{") for line in lines)
     if rarity in ("Magic", "Rare", "Unique") and not has_headings and "Unidentified" not in lines:
         raise ItemTextError("The modifier details are missing from the copied text")
-    level = next((re.match(r"Item Level: (\d+)", line) for line in lines if line.startswith("Item Level: ")), None)
     price = next((_price(line) for line in lines if line.startswith("Note:")), None)
     return Item(
         item_class=head[0].removeprefix("Item Class: "),
-        rarity=rarity,
         name=" ".join(head[rarity_at + 1 : rarity_at + 3]),
-        item_level=int(level.group(1)) if level else None,
         stats=tuple(s for section in sections[1:] for s in _stats(section)),
         price=price,
         raw=raw,

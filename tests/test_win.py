@@ -31,10 +31,8 @@ class FakeUser32:
 
 
 @pytest.mark.parametrize("scaling", [1.0, 1.25, 1.5])
-def test_window_to_logical_and_back(scaling):
-    for x in range(0, 200, 7):
-        logical = win.to_logical(x, scaling)
-        assert abs(win.to_physical(logical, scaling) - x) < 0.5
+def test_real_pixels_to_logical_units(scaling):
+    assert win.to_logical(300 * scaling, scaling) == 300
 
 
 def test_to_screen_adds_the_window_position():

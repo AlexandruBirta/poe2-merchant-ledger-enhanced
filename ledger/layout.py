@@ -14,7 +14,7 @@ from ledger import tabs
 from ledger.ocr import PanelNotOpen, ReadError
 
 EMPTY_SLOT = Path(__file__).parent / "assets" / "empty_slot.png"
-WIDTH, HEIGHT = 2560, 1440
+HEIGHT = 1440
 SEARCH = 15  # how far the interface may be shifted, in reference pixels
 # Centres of the four lines of the grid border, measured with _line on the reference screenshots.
 LEFT, RIGHT, TOP, BOTTOM = 19.97, 865.91, 212.81, 1058.91

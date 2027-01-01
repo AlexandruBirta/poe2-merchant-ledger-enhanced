@@ -6,7 +6,7 @@ from helpers import at, cell, item, reading
 
 from ledger.history import Popup
 from ledger.items import Price
-from ledger.matching import apply, finish_check, match_popup, match_sales
+from ledger.matching import HOVER, apply, finish_check, match_popup, match_sales
 from ledger.recording import Recorder
 from ledger.store import Round, Sale, Store, StoredItem
 
@@ -465,3 +465,67 @@ def test_released_item_returns_if_only_another_tab_uses_its_place(w):
     )
     w.hover(sale)
     assert wrong.state == "present" and wrong.gone_at is None
+
+
+def sell_second_of_two(tmp_path, shade=90, first_stat="10% increased Life"):
+    """Two items of the same name and price are recorded. The second sells, and Sales History is read first."""
+    w = World(tmp_path / "data.json")
+    rec = Recorder(w.store)
+    w.store.data.round = Round("current", at(0))
+    rec.press(reading("Guild 1", cell(0), cell(1, shade=shade)), at(0))
+    rec.copy(item(stat=first_stat), (0, 0), True)
+    rec.copy(item(stat="20% increased Life"), (1, 0), True)
+    w.store.data.round = None
+    sale = w.sale()
+    w.settle()
+    finish_check(w.store, at(10), True)
+    return w, rec, sale
+
+
+@pytest.mark.parametrize("shade", [10, 90])
+def test_the_tab_shows_which_of_two_equal_offers_was_sold(tmp_path, shade):
+    w, rec, sale = sell_second_of_two(tmp_path, shade)
+    view = rec.press(reading("Guild 1", cell(0)), at(11))
+    first, second = w.store.data.items
+    assert (first.state, second.state, sale.item_id) == ("present", "sold", second.id)
+    assert view.red == () and len(view.green) == 1  # nothing has to be copied again
+    w.settle()
+    finish_check(w.store, at(12), True)
+    assert (first.state, second.state, sale.label) == ("present", "sold", "Guild 1")
+
+
+def test_an_equal_offer_that_stayed_still_counts_for_the_next_sale(tmp_path):
+    w, rec, _ = sell_second_of_two(tmp_path)
+    rec.press(reading("Guild 1", cell(0)), at(11))
+    finish_check(w.store, at(12), True)
+    w.item("S5", stat="30% increased Life", minute=20)
+    later = w.sale(minute=30)
+    w.settle()
+    assert later.label == HOVER
+
+
+def test_a_proven_sale_is_not_given_to_another_item(tmp_path):
+    w, rec, sale = sell_second_of_two(tmp_path)
+    sale.confirmed = True
+    rec.press(reading("Guild 1", cell(0)), at(11))
+    assert sale.item_id == w.store.data.items[0].id
+
+
+def test_both_equal_offers_still_there_changes_nothing(tmp_path):
+    w, rec, sale = sell_second_of_two(tmp_path)
+    rec.press(reading("Guild 1", cell(0), cell(1, shade=90)), at(11))
+    assert sale.item_id == w.store.data.items[0].id
+
+
+@pytest.mark.parametrize("checked_between", [True, False])
+def test_new_item_in_the_sold_place_does_not_bring_the_old_one_back(tmp_path, checked_between):
+    w, rec, sale = sell_second_of_two(tmp_path)
+    first, second = w.store.data.items
+    if checked_between:
+        rec.press(reading("Guild 1", cell(1, shade=90)), at(11))
+    new = rec.press(reading("Guild 1", cell(0), cell(1, shade=90)), at(12))
+    assert len(new.red) == 1
+    rec.press(reading("Guild 1", cell(0)), at(13))  # the second one was taken out
+    assert (first.state, second.state, sale.item_id) == ("sold", "gone", first.id)
+    here = [i for i in w.store.data.items if i.state == "present"]
+    assert len(here) == 1

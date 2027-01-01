@@ -13,7 +13,7 @@ if not exist ".venv\Scripts\python.exe" py %PY% -m venv .venv
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --require-hashes -r requirements.txt
 if errorlevel 1 (
     echo.
-    echo The installation did not finish. Check your internet connection and run this file again.
+    echo The installation did not finish. Check your internet connection and that Python is 64-bit, then run this file again.
     pause
     exit /b 1
 )

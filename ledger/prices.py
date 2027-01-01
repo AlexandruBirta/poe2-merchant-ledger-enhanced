@@ -32,7 +32,7 @@ def price_list(data: Data) -> list[PriceLine]:
             i.id,
             i.tab_name,
             i.group,
-            f"row {i.row + 1}, {i.col + 1}",
+            f"row {i.row + 1}, column {i.col + 1}",
             i.item.name,
             sold_for.get(i.id, i.item.price) if i.state == "sold" else i.item.price,
             STATUS[i.state],

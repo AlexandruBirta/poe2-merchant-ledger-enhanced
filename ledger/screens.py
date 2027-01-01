@@ -20,10 +20,6 @@ def is_visible(x: int, y: int) -> bool:
     return any(r.x <= x < r.x + r.w and r.y <= y < r.y + r.h for r, _ in screens())
 
 
-def scaling_at(x: int, y: int) -> float:
-    return _monitor(x, y)[1]
-
-
 def set_rect(widget: QWidget, rect: Rect) -> None:
     screen, scaling = _monitor(rect.x, rect.y)
     widget.setGeometry(

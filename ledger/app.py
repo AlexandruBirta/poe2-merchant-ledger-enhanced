@@ -139,6 +139,13 @@ class Controller(QObject):
         self._show(self.flow.stop(), draw=False)
         self.data_changed.emit()
 
+    def skip(self, name: str) -> None:
+        """This tab does not exist any more."""
+        self._forget_picture()
+        self._show(self.flow.skip(name), draw=False)
+        if self.flow.mode:
+            self._say_how_to_go_on()
+
     def new_league(self) -> None:
         """Put all data aside and start empty."""
         self._forget_picture()
@@ -193,6 +200,7 @@ class Controller(QObject):
         last, self._last_game = self._last_game, game
         if last and (last.width, last.height) != (game.width, game.height):
             self._forget_picture()
+            self._layout = None
         if came_back:
             self._check_monitors()
             self.prices.set_away(False)
@@ -304,6 +312,7 @@ class Controller(QObject):
         if known and (known.width, known.height) == picture.size and still_fits(picture, known):
             return None
         self._layout = None
+        self.flow.recorder.pause()  # without the grid no copy can be given to a slot
         try:
             self._layout = calibrate(picture)
         except CalibrationError as error:

@@ -1,7 +1,6 @@
 """The main window: Home, Items, Sales, Settings and Help."""
 
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
@@ -292,7 +291,7 @@ class MainWindow(QMainWindow):
         question = f"Forget {name} and the items in it? Sales that were already found are kept."
         if any(t.name == name and t.checked_at for t in self.store.data.tabs) and not self._is_sure(name, question):
             return
-        self.controller.flow.skip(name)
+        self.controller.skip(name)
         self.skip.setEnabled(False)
         self._data_changed()
 
@@ -362,13 +361,13 @@ class MainWindow(QMainWindow):
         for fields in self.look_fields.values():
             looks.addWidget(fields)
             fields.changed.connect(self._settings_edited)
-        for action, (_, text) in BUTTONS.items():
+        for action, (name, _) in BUTTONS.items():
             field = QKeySequenceEdit(QKeySequence(s.keys[action]), maximumSequenceLength=1)
             field.editingFinished.connect(lambda action=action: self._key_edited(action))
             self.key_fields[action] = field
             for line in field.findChildren(QLineEdit):
-                line.setAccessibleName(f"Key for {text.split(':')[0]}")
-            keys.addRow(text.split(":")[0], field)
+                line.setAccessibleName(f"Key for {name}")
+            keys.addRow(name, field)
         more.addRow("", self.grid_lines)
         more.addRow("Labels in Sales History stay for", self.label_seconds)
         more.addRow("Size of the bar", self.bar_scale)
@@ -433,7 +432,7 @@ class MainWindow(QMainWindow):
         except ValueError as error:
             return f"{error}. Use F1 to F24, or Ctrl, Alt or Shift with a letter or digit"
         self._rebind(action, keys)
-        self.controller.bar.set_key_problem(action, "")
+        self.controller.set_key_problem(action, "")
         self._settings_changed()
         self._show_home()
         return ""
@@ -500,9 +499,12 @@ class MainWindow(QMainWindow):
         self._show_calibration()
 
     def _start_again(self) -> None:
-        question = "Treat all sales listed at the next check as old? Sales read so far are kept."
+        question = (
+            "Treat all sales listed at the next check as old? Sales read so far are kept. "
+            f"Press {self.settings.keys['check']} in Sales History before you close this app."
+        )
         if self._is_sure("New starting point", question):
-            self.controller.intake.start_again(datetime.now().astimezone())
+            self.controller.intake.start_again()
 
     def _new_league(self) -> None:
         question = "Put all tabs, items and sales aside and start empty? The old data stays in the data folder."

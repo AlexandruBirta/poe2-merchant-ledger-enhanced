@@ -169,6 +169,7 @@ class PricePanel(QWidget):
             self.tab_filter.addItems(choices)
             self.tab_filter.setCurrentText(chosen)
         chosen = self._chosen_id()
+        self.table.clearSelection()
         self.table.setSortingEnabled(False)
         self.table.setRowCount(len(lines))
         for n, line in enumerate(lines):
@@ -210,6 +211,8 @@ class PricePanel(QWidget):
             fits &= status in ("All statuses", self.table.item(n, 4).text())
             fits &= self.search.text().casefold() in self.table.item(n, 2).text().casefold()
             self.table.setRowHidden(n, not fits)
+            if not fits and self.table.item(n, 0).isSelected():
+                self.table.clearSelection()
 
     def _chosen_id(self) -> int | None:
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
@@ -466,7 +469,6 @@ class LookFields(QGroupBox):
         self.tick.toggled.connect(self._change)
 
     def show_look(self, look: Look) -> None:
-        self.look = look
         self.blockSignals(True)
         self.shape.setCurrentIndex(STYLES.index(look.style))
         self.opacity.setValue(look.opacity)
@@ -478,9 +480,13 @@ class LookFields(QGroupBox):
 
     def _show_colour(self, colour: str) -> None:
         self.colour.setText(colour)
-        picture = QPixmap(16, 16)
-        picture.fill(QColor(colour))
+        picture = QPixmap(22, 16)  # with a gap before the text
+        picture.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(picture)
+        painter.fillRect(0, 0, 16, 16, QColor(colour))
+        painter.end()
         self.colour.setIcon(picture)
+        self.colour.setIconSize(picture.size())
 
     def _pick_colour(self) -> None:
         colour = QColorDialog.getColor(QColor(self.look.colour), self, self.title())

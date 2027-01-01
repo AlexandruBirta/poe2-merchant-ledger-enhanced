@@ -1,3 +1,4 @@
+import time
 from decimal import Decimal
 
 import pytest
@@ -7,7 +8,7 @@ from ledger.items import ItemTextError, Price, canonical, parse_item, same_item
 
 def test_rare_jewel(text_t):
     i = parse_item(text_t)
-    assert (i.item_class, i.rarity, i.item_level) == ("Jewels", "Rare", 80)
+    assert i.item_class == "Jewels"
     assert i.name == "Pandemonium Sliver Emerald"
     assert i.stats == (
         "12% increased Impale Magnitude",
@@ -71,3 +72,10 @@ def test_canonical_absorbs_reader_mistakes():
     assert canonical("IOX Chaos Orb") == canonical("10x CHAOS ORB")
     assert canonical("Ventor's Gamble") == canonical("VENTOR\u2019S GAMBLE")
     assert canonical("12% Life") != canonical("13% Life")
+
+
+def test_endless_number_is_read_quickly():
+    text = f"Item Class: Jewels\nRarity: Rare\nA\nB\n--------\n{{ Prefix Modifier }}\n{'1' * 19_000}"
+    start = time.perf_counter()
+    parse_item(text)
+    assert time.perf_counter() - start < 0.5

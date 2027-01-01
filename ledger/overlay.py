@@ -51,18 +51,6 @@ def slot_font(text: str, width: int) -> tuple[QFont, list[str]]:
     return _font(1), lines
 
 
-def contrast(front: str, back: str) -> float:
-    """Contrast ratio after WCAG 2. Readable text needs 4.5."""
-
-    def light(colour: str) -> float:
-        parts = [int(colour[n : n + 2], 16) / 255 for n in (1, 3, 5)]
-        parts = [p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts]
-        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
-
-    high, low = sorted((light(front), light(back)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
-
-
 class Overlay(QWidget):
     def __init__(self, settings: Settings):
         flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
