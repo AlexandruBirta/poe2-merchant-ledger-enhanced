@@ -2,7 +2,7 @@
 
 ## State
 
-Version 1.0.1, 1 January 2027. 739 tests. First used in the real game on that day, **not yet for a full round**. Readers were built and
+Version 1.0.2, 1 January 2027. 752 tests. First used in the real game on that day, **not yet for a full round**. Readers were built and
 tested with screenshots, so reports from real use matter most.
 
 ## How it got here
@@ -28,6 +28,10 @@ works without setup for 2560x1440; default look that can be changed; everything 
 | Dark popups looked like empty slots and faked sales | Refuse what is not clearly an item or clearly empty |
 | A copied text with 20,000 digits blocked the app for seconds | Patterns on copied text need a fixed start (`(?<![\d.])`) |
 | Tabs with large weapons were refused with "Move the mouse off the grid", and a 1x4 staff became 1x3 and 1x1 (1.0.1) | Early pictures had only small items. An unbroken grid line is no proof of a border |
+| F10 seemed to do nothing: with the mouse still on the clicked tab name, the frames vanished after 20 ms (1.0.2) | The open tab's own name cannot open another tab |
+| The game's tab list beside the grid did not pause the recording, so a copy could go to the tab before (1.0.2) | Look for every way to open another tab |
+| A weapon with a thin handle between two columns was cut in half (1.0.2) | Slot edges were skipped on both sides, which left a blind strip |
+| The log did not say why a key press recorded nothing (1.0.2) | Log every refusal with its message |
 | One Ctrl+C was read several times | Ignore repeated notices before reading |
 
 ## Known limits, left on purpose
@@ -40,6 +44,7 @@ works without setup for 2560x1440; default look that can be changed; everything 
 - With about 5,000 items a copy takes about half a second to save.
 - No automatic build on GitHub: it is unknown whether its Windows machines have text recognition.
 
+- Other ways to change the tab, such as keys or the mouse wheel over the grid, would not pause the recording. Not known if the game has any.
 - An item is still split if no art at all crosses into one of its rows or columns. None seen so far.
 
 ## Open

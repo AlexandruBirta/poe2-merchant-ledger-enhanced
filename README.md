@@ -149,6 +149,7 @@ Open the app's window → **Help**. Each line with a ✗ says what to do.
 | A key is shown in red | Another program uses it. Choose another in **Settings** |
 | `Open a merchant tab first` | The whole tab must be visible. Turn HDR off |
 | `Move the mouse off the grid` | An item popup hides part of the tab. Move the mouse away and press the key again |
+| `Paused. When the tab is open, press the key again` | The mouse was on another tab name, in the row above the grid or in the game's tab list beside it. Press the key again in the tab you want to record |
 | `Could not read the tab names` | Use only `Solo` or `Guild` with a number, rising from left to right |
 | A sale shows `no price` | The price could not be read or its currency is unknown. Hover over the row and press F7 |
 | `The items look darker or brighter than before` | Clear the game's **Highlight Items** box and press the key again |

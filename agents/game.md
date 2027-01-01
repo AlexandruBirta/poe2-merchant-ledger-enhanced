@@ -13,7 +13,9 @@ at the top of `tabs.py`, `history.py` and `layout.py`. Measure again before you 
 - The game draws its grid lines over **every** slot, also inside one big item. An unbroken line therefore proves nothing. Only art that
   crosses a line joins two slots (`BORDER_MIN` 0.92, `CROSSING_MIN` 4), and items are always rectangles, which adds corners without art.
 - A dark staff is as bright as the line and does not break it, so the reader also looks for art on both sides of a line across. Not for
-  lines between items side by side: those can touch.
+  lines between items side by side: those can touch. A thin handle can also lie exactly on the line between two columns.
+- The game's list of all tabs can stay open beside the grid (x 917 to 1037, from y 170, 31.5 px a row). A red arrow marks the open tab.
+  A click there opens another tab, so the mouse there pauses the recording, as in the strip. Only the open tab's own name does not.
 - Equal icons do not mean equal items. Only the copied text does.
 - **Highlight Items** or a brightness change makes every icon differ. This is refused, otherwise a whole tab would look sold.
 

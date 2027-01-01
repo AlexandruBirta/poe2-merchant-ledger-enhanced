@@ -5,7 +5,7 @@ Only a key press reads the screen, once. Only Ctrl+C while recording reads the c
 
 import logging
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
@@ -99,6 +99,7 @@ class Controller(QObject):
         self._handles: list[tuple[int, int]] = []  # the scrollbar when the rows were read
         self._progress = (0, 0, 0)
         self._bars_hidden = False
+        self._other_tabs: tuple[list[Rect], list[Rect]] = [], []  # in the strip and in the list beside the grid
         self._last_notice: datetime | None = None
         self._last_copy: tuple[str, datetime] | None = None
         self._under_mouse, self._since = None, clock()
@@ -173,11 +174,12 @@ class Controller(QObject):
         if self._game is None or self._layout is None or not self._on:
             return
         x, y = from_window(self._layout, *self._mouse(self._game))
-        on_arrow = any(_inside(arrow, x, y) for arrow in ARROWS)
-        if on_arrow:
+        in_strip, in_list = self._other_tabs
+        scrolls = any(_inside(place, x, y) for place in (*ARROWS, *in_list))
+        if scrolls:
             self._bars_hidden = True
             self.overlay.hide_bars()
-        if (on_arrow or _inside(STRIP, x, y)) and self.flow.recorder.active:
+        if (scrolls or any(_inside(place, x, y) for place in in_strip)) and self.flow.recorder.active:
             self._show(self.flow.leave_grid())
         place = self._item_at(x, y)
         if place != self._under_mouse:
@@ -297,13 +299,18 @@ class Controller(QObject):
             self._note_key(action, "sale under the mouse compared")
             return
         history = self._read_sales(game, layout, reference, mouse)
-        merchant = self._read_merchant(action, game, layout, reference, mouse, problem)
+        try:
+            merchant = self._read_merchant(action, game, layout, reference, mouse, problem)
+            refused = None if merchant else "Open a merchant tab first"
+        except ReadError as error:
+            merchant = refused = str(error)
         self._close_covering_prices(game, history is not None, merchant is not None)
         if merchant is None and (history is None or READ[action]):
             merchant = "Open a merchant tab first" if READ[action] else "Open a merchant tab or Sales History"
         self._say(". ".join(text for text in (history, merchant) if text))
         done, total, _ = self._progress
-        self._note_key(action, f"sales list {'read' if self._rows else 'not read'}, {done} of {total} items recorded")
+        result = f"tab not read: {refused}" if refused else f"{done} of {total} items recorded"
+        self._note_key(action, f"sales list {'read' if self._rows else 'not read'}, {result}")
         self.data_changed.emit()
 
     def _find_layout(self, picture: Image.Image) -> CalibrationError | None:
@@ -381,17 +388,18 @@ class Controller(QObject):
         self.overlay.show_labels(game, layout, labels)
 
     def _read_merchant(self, action, game, layout, reference, mouse, problem: CalibrationError | None) -> str | None:
-        """The message about the merchant tab, or None if it is not open."""
+        """The message about the merchant tab, or None if it is not open. Raises ReadError."""
         if problem:
-            return None if problem.step == "merchant" else str(problem)
+            if problem.step == "merchant":
+                return None
+            raise ReadError(str(problem))
         try:
             reading = tabs.read_tab(reference, layout.empty_slot)
         except PanelNotOpen:
             return None
-        except ReadError as error:
-            return str(error)
-        if tabs.cell_at(*mouse) is not None:
-            return tabs.COVERED
+        if _item_in(reading.items, tabs.cell_at(*mouse)):  # its popup is there or about to open
+            raise ReadError(tabs.COVERED)
+        self._other_tabs = _other_tabs(reference, reading)
         now, mode = self._clock(), READ[action]
         self._bars_hidden = False
         view = self.flow.record(mode, reading, now) if mode else self.flow.check(reading, now)
@@ -444,10 +452,10 @@ class Controller(QObject):
     def _item_at(self, x: int, y: int) -> object:
         """The item under the mouse. Moving inside one item does not count as moving."""
         cell, view = tabs.cell_at(x, y), self.overlay.view
-        if cell is None or view is None:
+        if view is None:
             return cell
-        found = (i for i in (*view.red, *view.green) if 0 <= cell[0] - i.col < i.w and 0 <= cell[1] - i.row < i.h)
-        return next(((i.col, i.row) for i in found), cell)
+        found = _item_in((*view.red, *view.green), cell)
+        return (found.col, found.row) if found else cell
 
     # What the user sees
 
@@ -487,6 +495,29 @@ class Controller(QObject):
         log.error("%s at %s", type(error).__name__, " > ".join(steps))
         self.health.problem = f"{self._clock():%H:%M:%S} {type(error).__name__}"
         self._say("Something failed. See Help in the app window")
+
+
+def _item_in(items: Iterable[tabs.GridItem], cell: tuple[int, int] | None) -> tabs.GridItem | None:
+    if cell is None:
+        return None
+    return next((i for i in items if 0 <= cell[0] - i.col < i.w and 0 <= cell[1] - i.row < i.h), None)
+
+
+def _other_tabs(reference: Image.Image, reading: tabs.TabReading) -> tuple[list[Rect], list[Rect]]:
+    """Where a click opens another tab: in the strip, and in the list beside the grid if that is open.
+
+    The open tab is left out: after clicking it the mouse is often still there when the key is pressed.
+    """
+    opened = next(t for t in reading.strip if t.selected)
+    end = STRIP.x + STRIP.w
+    strip = [
+        Rect(STRIP.x, STRIP.y, opened.x - STRIP.x, STRIP.h),
+        Rect(opened.right, STRIP.y, end - opened.right, STRIP.h),
+    ]
+    rows, row = tabs.read_tab_list(reference)
+    x, width, height = tabs.LIST_X, tabs.LIST_RIGHT - tabs.LIST_X, tabs.LIST_ROW
+    beside = [Rect(x, round(tabs.LIST_Y + n * height), width, round(height) + 1) for n in range(rows) if n != row]
+    return strip, beside
 
 
 def _rect(game: GameWindow) -> Rect:

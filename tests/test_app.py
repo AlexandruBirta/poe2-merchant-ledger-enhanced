@@ -452,6 +452,41 @@ def test_mouse_on_scroll_arrow_hides_bars(w, merchant, x):
     assert w.view.bars == ()
 
 
+def test_mouse_still_on_the_open_tab_keeps_the_recording(w, merchant):
+    """Click a tab, press the key at once: the mouse is still on the name of that tab."""
+    w.mouse = (320, 190)  # Solo 7, the open tab
+    w.key("record_all", merchant)
+    w.c.mouse_tick()
+    assert len(w.view.red) == 50
+    w.copy(item().raw, (0, 0))
+    assert len(w.view.green) == 1
+
+
+@pytest.mark.parametrize("y,pauses", [(190, True), (248, False), (300, True), (470, True), (520, False)])
+def test_tab_list_beside_the_grid_pauses(w, img_armours, y, pauses):
+    """It stays open while recording. Only its row of the open tab (Solo 3) cannot open another one."""
+    w.key("record_all", full_screen(img_armours))
+    assert len(w.view.red) == 10
+    w.mouse = (980, y)
+    w.c.mouse_tick()
+    assert (w.view.red == ()) == pauses
+    w.copy(item().raw.replace("Jewels", "Body Armours"), (0, 0))
+    assert (w.store.data.items[0].item is None) == pauses
+
+
+def test_without_tab_list_its_place_does_not_pause(w, merchant):
+    w.key("record_all", merchant)
+    w.mouse = (980, 300)
+    w.c.mouse_tick()
+    assert len(w.view.red) == 50
+
+
+def test_mouse_over_an_empty_slot_hides_nothing(w, merchant):
+    w.mouse = (23 + 5 * 70 + 30, 216 + 8 * 70 + 30)
+    w.key("record_all", merchant)
+    assert len(w.view.red) == 50
+
+
 def test_steady_needs_same_item_for_100_ms(w, merchant):
     w.key("record_tab", merchant)
     w.mouse = FIRST_SLOT
@@ -574,6 +609,23 @@ def test_health(w, merchant):
     assert health.game_found and health.calibration_problem is None
     assert "F8" in health.last_key and "recorded" in health.last_copy
     assert "Glyph" not in health.last_key + health.last_copy
+
+
+def test_log_says_why_nothing_was_recorded(w, merchant, history):
+    w.mouse = FIRST_SLOT
+    w.key("record_tab", merchant)
+    assert w.c.health.last_key.endswith("sales list not read, tab not read: Move the mouse off the grid")
+    w.mouse = OUTSIDE
+    w.key("record_tab", history)
+    assert w.c.health.last_key.endswith("sales list read, tab not read: Open a merchant tab first")
+
+
+def test_darker_items_are_explained(w, merchant):
+    w.key("record_tab", merchant)
+    grid = (23, 216 + 70, 863, 216 + 4 * 70)  # three rows without an empty slot
+    merchant.paste(merchant.crop(grid).point(lambda value: value * 8 // 10), grid)
+    w.key("record_tab", merchant)
+    assert "darker or brighter" in w.message
 
 
 @pytest.mark.parametrize("x", [30, 830])

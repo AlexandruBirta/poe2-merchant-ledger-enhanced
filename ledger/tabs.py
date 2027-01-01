@@ -18,6 +18,7 @@ EMPTY_MAX = 1.5  # an empty slot differs by 0, a dark popup by 2.5 or more, item
 BORDER_MIN = 0.92  # borders have 0.95 or more; less means that art lies over the line
 CROSSING_MIN = 4  # pixels of art on both sides of a line; measured: 0 between two items, 6 or more in a staff
 STRIP_X, STRIP_RIGHT, STRIP_Y, STRIP_BOTTOM = 57, 880, 178, 208
+LIST_X, LIST_RIGHT, LIST_Y, LIST_ROW = 917, 1038, 170, 31.5
 MAX_ITEM = (2, 4)
 COVERED = "Move the mouse off the grid"
 NAMES = "Could not read the tab names. Use Solo # and Guild #"
@@ -143,6 +144,21 @@ def _usual(light: list[float], runs: list[tuple[int, int, str]], colour: str) ->
 
 
 UNSELECTED = {"green": 131.0, "purple": 113.0}
+
+
+def read_tab_list(window: Image.Image) -> tuple[int, int | None]:
+    """The game's list of all tabs beside the grid: how many rows, and which one has the arrow of the open tab."""
+    pixels = np.asarray(window.crop((0, 0, LIST_RIGHT, window.height)), dtype=int)
+    rows, opened = 0, None
+    while (top := round(LIST_Y + rows * LIST_ROW)) + 28 <= window.height:
+        fill = border_colours(pixels[top + 4 : top + 28, LIST_X + 2 : LIST_X + 10])
+        if max(mask.mean() for mask in fill.values()) < 0.9:
+            break
+        arrow = pixels[top + 4 : top + 28, LIST_X - 27 : LIST_X - 3]
+        if (arrow[..., 0] > arrow[..., 1] + 40).sum() >= 20:  # measured: 63 beside the open tab, 0 beside others
+            opened = rows
+        rows += 1
+    return rows, opened
 
 
 # The grid
@@ -284,7 +300,8 @@ def _joined(
         ):
             if near not in used or near in group:
                 continue
-            if line_share(light, *edge, across) < BORDER_MIN or (across and _art_crosses(pixels, *edge)):
+            broken = line_share(light, *edge, across) < BORDER_MIN
+            if broken or (across and (_art_crosses(pixels, *edge) or _handle_crosses(pixels, used, *edge))):
                 group.add(near)
                 todo.append(near)
     return group
@@ -296,9 +313,30 @@ def _art_crosses(pixels: np.ndarray, col: int, row: int) -> bool:
     A dark staff is as bright as the line and does not break it. Only for lines across: side by side, two items can
     touch, and an item two slots wide has other lines that join it.
     """
-    x, y = GRID_X + col * PITCH, GRID_Y + row * PITCH
-    band = pixels[y - 6 : y + 7, x + 3 : x + 67]
-    art = np.abs(band - np.median(band, axis=1, keepdims=True)).sum(axis=2) > 24
+    x = GRID_X + col * PITCH
+    return _goes_on(_art_near_line(pixels, x + 3, x + 67, row))
+
+
+def _handle_crosses(pixels: np.ndarray, used: set[tuple[int, int]], col: int, row: int) -> bool:
+    """The same for a thin handle that runs along the line between two columns, where no slot is looked at."""
+    for x, other in ((GRID_X + col * PITCH, col - 1), (GRID_X + (col + 1) * PITCH, col + 1)):
+        if (other, row) in used and (other, row - 1) in used:
+            art = _art_near_line(pixels, x - 32, x + 32, row)
+            # The line down is no art. Only what shows on both sides of it also covers it.
+            art[:, 30:33] = (art[:, 29] & art[:, 33])[:, None]
+            art[:, :24] = art[:, 40:] = False
+            if art[:, 30:33].any() and _goes_on(art):
+                return True
+    return False
+
+
+def _art_near_line(pixels: np.ndarray, left: int, right: int, row: int) -> np.ndarray:
+    y = GRID_Y + row * PITCH
+    band = pixels[y - 6 : y + 7, left:right]
+    return np.abs(band - np.median(band, axis=1, keepdims=True)).sum(axis=2) > 24
+
+
+def _goes_on(art: np.ndarray) -> bool:
     for at in (4, 5, 6):  # as in line_share
         above, below = art[at - 2], art[at + 3].copy()
         below[1:] |= art[at + 3][:-1]  # art may lean by a pixel

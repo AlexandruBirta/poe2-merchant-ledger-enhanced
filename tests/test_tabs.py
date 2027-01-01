@@ -3,7 +3,16 @@ from PIL import Image, ImageDraw
 
 from ledger import tabs
 from ledger.ocr import PanelNotOpen, ReadError
-from ledger.tabs import SAME_ICON, cell_at, icon_difference, parse_tab_name, read_grid, read_strip, read_tab
+from ledger.tabs import (
+    SAME_ICON,
+    cell_at,
+    icon_difference,
+    parse_tab_name,
+    read_grid,
+    read_strip,
+    read_tab,
+    read_tab_list,
+)
 
 
 def names(strip):
@@ -138,3 +147,25 @@ def test_item_shape_with_an_empty_slot_is_refused(img_weapons):
     img_weapons.paste(empty, (23, 216))  # a corner of the first weapon
     with pytest.raises(ReadError, match="Move the mouse off the grid"):
         read_grid(img_weapons)
+
+
+def test_thin_handle_on_the_line_between_two_columns(img_weapons):
+    """A weapon two slots wide whose handle covers only the edges of both columns."""
+    plain = img_weapons.crop((23 + 70, 216 + 140, 23 + 140, 216 + 210))  # a weapon's corner without art
+    for col, row in [(col, row) for col in (8, 9) for row in range(6, 10)]:
+        img_weapons.paste(plain, (23 + col * 70, 216 + row * 70))
+    line = 23 + 9 * 70
+    ImageDraw.Draw(img_weapons).rectangle((line - 4, 216 + 6 * 70 + 8, line + 3, 216 + 10 * 70 - 8), fill=(110, 90, 70))
+    assert (8, 6, 2, 4) in shapes(read_grid(img_weapons))
+
+
+def test_two_items_side_by_side_above_two_others_stay_four(img_weapons):
+    plain = img_weapons.crop((23 + 70, 216 + 140, 23 + 140, 216 + 210))
+    for col, row in ((8, 7), (9, 7), (8, 8), (9, 8)):
+        img_weapons.paste(plain, (23 + col * 70, 216 + row * 70))
+    assert {(8, 7, 1, 1), (9, 7, 1, 1), (8, 8, 1, 1), (9, 8, 1, 1)} <= set(shapes(read_grid(img_weapons)))
+
+
+def test_tab_list_beside_the_grid(img_armours, img_f):
+    assert read_tab_list(img_armours) == (10, 2)  # ten tabs, the third is open
+    assert read_tab_list(img_f) == (0, None)

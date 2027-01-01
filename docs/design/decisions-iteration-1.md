@@ -105,3 +105,10 @@ Left as they are:
   as a wrong red outline.
 - Art on both sides of an unbroken line also joins two slots, only one above the other. Measured on all pictures: 0 px between two
   items, 6 px or more in a staff, limit 4. Side by side two items can touch (3 px), so the rule is not used there.
+
+## 1.0.2: the first F10 after changing the tab
+
+- The mouse on the open tab's own name no longer pauses. Cost if wrong: none known, a click there opens no other tab.
+- The game's tab list beside the grid pauses like the tab strip. Cost: moving the mouse across it also pauses while it is open.
+- The mouse may rest on an empty slot while the key is pressed, because only items have a popup. Anything that does hide slots is still
+  refused by the reader.
