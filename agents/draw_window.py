@@ -31,9 +31,13 @@ PRICES = ["10 chaos", "5 divine", "3 exalted", "17 divine", "1 chaos"]
 SALES = [
     ("Guild 1", "GUILD", "All stats agree"),
     ("Solo 2", "SOLO", "Name and price fit only this tab"),
+    ("Guild 2", "GUILD", "Name and price fit only this tab"),
     ("HOVER", None, "Items of this name and price are in several tabs"),
     ("UNKNOWN", None, "No item of this name was recorded before the sale"),
+    ("Guild 1", "GUILD", "All stats agree"),
+    ("Guild 2", "GUILD", "All stats agree"),
 ]
+PAID = 2  # the last ones
 
 
 def example() -> Data:
@@ -46,14 +50,29 @@ def example() -> Data:
         times = at(0), at(1), at(5) if gone else None
         place = n % 12, n // 12, 1, 1, icon(10)
         state = "gone" if gone else "present"
-        data.items.append(StoredItem(100 + n, n % 5 + 1, tab, tab.split()[0].upper(), *place, copied, *times, state))
+        data.items.append(
+            StoredItem(
+                100 + n,
+                n % 5 + 1,
+                tab,
+                tab.split()[0].upper(),
+                *place,
+                copied,
+                *times,
+                state,
+                listed_at=at(-1440 * (n % 7)),
+            )
+        )
     for n, (label, group, reason) in enumerate(SALES):
-        amount, currency = PRICES[n].split()
+        amount, currency = PRICES[n % 5].split()
         price, sure = Price(Decimal(amount), f"{currency.title()} Orb"), n == 0
         seen = at(50 - n)
         data.sales.append(
-            Sale(200 + n, NAMES[n], False, price, False, False, seen, label, group, None, reason, sure, False)
+            Sale(200 + n, NAMES[n % 4], False, price, False, False, seen, label, group, None, reason, sure, False)
         )
+    for sale in data.sales[-PAID:]:
+        sale.paid_at = at(30)
+    data.sales_checked_at = at(50)
     return data
 
 
@@ -68,6 +87,7 @@ def main(mode: str) -> None:
         store.save()
         app = App(Path(folder), FakeUser32())
         app.controller.health.game_found = True
+        app.window.people.setValue(3)
         app.window.show()
         if mode == "small":
             app.window.resize(app.window.minimumSize())

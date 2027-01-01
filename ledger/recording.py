@@ -34,6 +34,7 @@ class Recorder:
     def __init__(self, store: Store):
         self.store = store
         self.active = False
+        self.only_prices = False  # the tab is done, a copy may only bring a new price
         self._tab: Tab | None = None
         self._pressed_at: datetime | None = None
         self._sold: tuple[SoldSlot, ...] = ()
@@ -58,6 +59,7 @@ class Recorder:
         if data.round and (tab.recorded_at is None or tab.recorded_at < data.round.started_at):
             tab.recorded_at = data.round.started_at
         self._tab, self._pressed_at, self._unconfirmed, self.active = tab, now, None, True
+        self.only_prices = False
         gone, nameless = self._compare(tab, reading, now)
         tab.checked_at = now
         self._sold = self._marks(tab, gone if data.round else None)
@@ -76,6 +78,8 @@ class Recorder:
             return self._outcome(["hold the mouse over an item of this tab"])
         if not steady:
             return self._outcome(["Hold the mouse still and press Ctrl+C again"])
+        if self.only_prices:
+            return self._outcome([self._new_price(item, stored)])
         if SIZES.get(item.item_class, (stored.w, stored.h)) != (stored.w, stored.h):
             return self._outcome(["the copied text is from another item. Press Ctrl+C again"])
         if self._is_twin(item, stored) and self._unconfirmed != (stored.id, item.raw):
@@ -85,11 +89,22 @@ class Recorder:
         self._record(item, stored)
         return self._outcome([])
 
+    def _new_price(self, item: Item, stored: StoredItem) -> str:
+        """Nothing else may change: the stash opens at the same place, and its items have no price."""
+        if stored.item is None or not same_item(stored.item, item):
+            return "another item. Press the key again to record it"
+        if "\nNote: " not in item.raw:
+            return "no price in the copied text"
+        if item.price == stored.item.price:
+            return "price unchanged"
+        stored.item, stored.recorded_at = item, self._pressed_at
+        return f"new price {price_text(item)}"
+
     def is_on(self, name: str) -> bool:
         return self.active and self._tab is not None and self._tab.name == name
 
     def pause(self) -> Outcome:
-        self.active = False
+        self.active = self.only_prices = False
         return Outcome("Paused. When the tab is open, press the key again")
 
     def _find_or_create(self, reading: TabReading) -> Tab:
@@ -168,7 +183,7 @@ class Recorder:
         for other in self.store.data.items:
             if other is not stored and other.state == "present" and other.new_here and _moved(stored, other):
                 if other.recorded_at > stored.last_seen:
-                    other.new_here = False
+                    other.new_here, other.listed_at = False, stored.listed_at
                     self.store.data.items.remove(stored)
                     return False
         stored.state, stored.gone_at = "gone", now
@@ -205,11 +220,11 @@ class Recorder:
             old.last_seen = old.recorded_at
             stored = self._add(self._tab, old, None, now)
             self._leave(old, now)
-        stored.item, stored.recorded_at, stored.new_here = item, now, True
+        stored.item, stored.recorded_at, stored.listed_at, stored.new_here = item, now, now, True
         for other in self.store.data.items:
             if other.state == "gone" and _moved(other, stored):
                 self.store.data.items.remove(other)
-                stored.new_here = False
+                stored.new_here, stored.listed_at = False, other.listed_at
                 break
 
     def _is_green(self, stored: StoredItem) -> bool:

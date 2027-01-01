@@ -32,7 +32,15 @@ merchant. The app only looks, it never clicks or types.
 - [ ] Is a row marked `HOVER`? Point at it, press **F7** while the labels are visible. It gets a tab or says why not.
 - [ ] Open the tab it was sold from, press **F7**. The empty slot shows the old price.
 
-### 6. Around it
+### 6. Price, payout, reminder (new in 1.1.0)
+- [ ] Change one price in the game, press **F7** in that tab, copy the item. The bar says `new price ...`, **F11** shows it.
+- [ ] Press **F7** in a tab, then click another tab. The green frames vanish, and a copy there changes nothing.
+- [ ] Window → **Payout**: the total fits your guild sales. **Copy report** and paste it somewhere.
+- [ ] **Mark as paid out**, then **Undo last payout**. The total is back.
+- [ ] Set the reminder to 1 hour in **Settings**. An hour after a check, Alt+Tab out and back: the bar reminds you once.
+- [ ] Turn on **Start together with Windows** and sign in again. Only the icon appears.
+
+### 7. Around it
 - [ ] **F3** hides everything and brings it back.
 - [ ] Alt+Tab to another program: nothing stays on top of it. Back in the game it returns.
 - [ ] In **Settings**, change a colour. The example and the next recording use it.

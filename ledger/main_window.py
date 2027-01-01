@@ -1,11 +1,12 @@
-"""The main window: Home, Items, Sales, Settings and Help."""
+"""The main window: Home, Items, Sales, Payout, Settings and Help."""
 
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -23,21 +24,22 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from ledger import APP_NAME, NOTICE, __version__
+from ledger import APP_NAME, NOTICE, __version__, autostart
 from ledger.app import Controller
 from ledger.bar import BUTTONS
 from ledger.flow import all_names
 from ledger.home import earnings, next_step, open_hovers, setup_steps
-from ledger.items import Price
 from ledger.layout import CalibrationError
 from ledger.matching import HOVER
 from ledger.overlay import COLOURS
-from ledger.prices import incomplete_tabs
+from ledger.payout import open_payout, past_payouts, pay, report, split_words, undo
+from ledger.prices import amounts_words, currency_word, incomplete_tabs, price_words
 from ledger.theme import GREEN, MUTED, RED_TEXT, TEXT, YELLOW
 from ledger.tray import app_icon
 from ledger.window import (
@@ -48,13 +50,13 @@ from ledger.window import (
     PricePanel,
     fit_columns,
     make_table,
-    price_words,
     status,
     when,
 )
 
 # Symbols of the font that comes with Windows 10 and 11.
-PAGES = {"Home": "\ue80f", "Items": "\ue719", "Sales": "\ue81c", "Settings": "\ue713", "Help": "\ue897"}
+PAGES = {"Home": "\ue80f", "Items": "\ue719", "Sales": "\ue81c", "Payout": "\ue8c7"}
+PAGES |= {"Settings": "\ue713", "Help": "\ue897"}
 SYMBOLS = "Segoe MDL2 Assets"
 GROUP_TITLES = {"SOLO": "Sold from Solo tabs", "GUILD": "Sold from Guild tabs", None: "Tab not known yet"}
 
@@ -112,7 +114,8 @@ class MainWindow(QMainWindow):
         self.resize(1080, 780)
         self.setMinimumSize(900, 560)
         self.pages, self.nav = QStackedWidget(), QButtonGroup(self)
-        for page in (self._home_page, self._items_page, self._sales_page, self._settings_page, self._help_page):
+        pages = self._home_page, self._items_page, self._sales_page, self._payout_page
+        for page in (*pages, self._settings_page, self._help_page):
             self.pages.addWidget(page())
         self.notice = label(NOTICE, "hint")
         right = QVBoxLayout()
@@ -185,6 +188,7 @@ class MainWindow(QMainWindow):
         self._show_home()
         self._show_items()
         self._show_sales()
+        self._show_payout()
 
     # Home
 
@@ -193,18 +197,20 @@ class MainWindow(QMainWindow):
         self.setup_lines = [label(), label()]
         self.setup = card(*self.setup_lines, title="First steps")
         self.earned = {group: label("", "value") for group in GROUP_TITLES}
+        self.unpaid = label("", "hint")
         sold = QHBoxLayout()
         sold.setSpacing(12)
         for group, title in GROUP_TITLES.items():
             name = label(title, "pill")
             name.setWordWrap(False)
             name.setStyleSheet(f"background: {COLOURS[group or 'UNKNOWN']}")
-            sold.addWidget(card(row(name), self.earned[group]), 1)
+            more = [self.unpaid] if group == "GUILD" else []
+            sold.addWidget(card(row(name), self.earned[group], *more), 1)
         self.summary = label("", "hint")
         self.reads = label(
             "One picture of the game window, once for each key you press. Item text, once for each Ctrl+C while you "
-            "record or check a tab. Nothing else, and never by itself. Pictures are not saved. Tabs, items, prices "
-            "and sales are stored only on this PC.",
+            "record or check a tab, and for 2 minutes after that. Nothing else, and never by itself. Pictures are "
+            "not saved. Tabs, items, prices and sales are stored only on this PC.",
             "hint",
         )
         step = card(label("DO THIS NEXT", "hint"), self.step_title, self.step_text)
@@ -231,11 +237,15 @@ class MainWindow(QMainWindow):
             line.setStyleSheet(f"color: {GREEN if part.done else TEXT}")
         self.setup.setVisible(not all(part.done for part in steps))
         for group, amounts in earnings(data).items():
-            words = "\n".join(price_words(Price(amount, currency)) for currency, amount in amounts.items())
-            self.earned[group].setText(words or "Nothing yet")
+            self.earned[group].setText(amounts_words(amounts, "\n") or "Nothing yet")
+        unpaid = amounts_words(open_payout(data).total)
+        self.unpaid.setText(f"Not paid out yet: {unpaid}" if unpaid else "")
+        self.unpaid.setVisible(bool(unpaid))
         items = sum(i.state == "present" and i.item is not None for i in data.items)
         tabs = sum(t.checked_at is not None and not t.skipped for t in data.tabs)
-        self.summary.setText(f"Items recorded: {items}    Tabs: {tabs}    Sales that need a hover: {open_hovers(data)}")
+        summary = f"Items recorded: {items}    Tabs: {tabs}    Sales that need a hover: {open_hovers(data)}"
+        checked = f"    Sales last checked: {when(data.sales_checked_at)}" if data.sales_checked_at else ""
+        self.summary.setText(summary + checked)
 
     # Items
 
@@ -310,8 +320,24 @@ class MainWindow(QMainWindow):
         self.sales_table = make_table("Item", "Sold for", "From", "Why", "First seen", wide=3, name="Sales")
         self.sales_table.setItemDelegateForColumn(2, Pills(self.sales_table))
         self.sales_hint = label("", "hint")
+        self.copy_sales = QPushButton("Copy as table")
+        self.copy_sales.setToolTip("Paste it into a spreadsheet")
+        self.copy_sales.clicked.connect(self._copy_sales)
         parts = row(self.sales_filter, self.sales_search), self.sales_table, self.sales_hint
-        return _page("Sales", *parts, stretch={2: 1})
+        return _page("Sales", *parts, stretch={2: 1}, beside=self.copy_sales)
+
+    def _copy_sales(self) -> None:
+        """The rows that are shown, with tabs between the cells, which every spreadsheet understands."""
+        lines = [("Item", "Amount", "Currency", "From", "First seen", "Paid out")]
+        for n, sale in enumerate(self.store.data.sales[: self.sales_table.rowCount()]):
+            if not self.sales_table.isRowHidden(n):
+                price = "", ""
+                if sale.price:
+                    price = f"{sale.price.amount.normalize():f}", currency_word(sale.price.currency)
+                times = (f"{t.astimezone():%Y-%m-%d %H:%M}" if t else "" for t in (sale.first_seen, sale.paid_at))
+                lines.append((sale.name, *price, sale.label, *times))
+        QGuiApplication.clipboard().setText("\n".join("\t".join(line) for line in lines))
+        self.sales_hint.setText(f"Copied {len(lines) - 1} sales. Paste them into a spreadsheet")
 
     def _show_sales(self) -> None:
         sales = self.store.data.sales
@@ -345,6 +371,93 @@ class MainWindow(QMainWindow):
         else:
             self.sales_hint.setText(f"{shown} of {len(self.store.data.sales)} sales, newest first")
 
+    # Payout
+
+    def _payout_page(self) -> QWidget:
+        self.payout_total, self.payout_since = label("", "title"), label("", "hint")
+        self.payout_notes, self.payout_split = label(), label()
+        self.payout_notes.setStyleSheet(f"color: {YELLOW}")
+        self.people = QSpinBox(minimum=1, maximum=99, accessibleName="Number of people who share")
+        self.people.setValue(self.settings.people)
+        self.people.valueChanged.connect(self._people_changed)
+        self.with_items = QCheckBox("List every item")
+        self.copy_report, self.pay = QPushButton("Copy report"), QPushButton("Mark as paid out ...")
+        self.copy_report.clicked.connect(self._copy_report)
+        self.pay.clicked.connect(self._pay)
+        self.undo_pay = QPushButton("Undo last payout ...")
+        self.undo_pay.clicked.connect(self._undo_pay)
+        self.payout_tabs = make_table("Tab", "Sales", "Earned", wide=2, name="Guild tabs since the last payout")
+        self.payout_history = make_table("Paid out", "Sales", "Amount", wide=2, name="Past payouts")
+        split = row(QLabel("Split between"), self.people, self.payout_split, stretch=False)
+        split.setStretch(2, 1)
+        buttons = row(self.copy_report, self.with_items, self.pay)
+        name = label("Guild money not paid out yet", "pill")
+        name.setWordWrap(False)
+        name.setStyleSheet(f"background: {COLOURS['GUILD']}")
+        top = card(row(name), self.payout_total, self.payout_since, self.payout_notes, split, buttons)
+        past = row(label("Past payouts", "heading"), self.undo_pay, stretch=False)
+        past.setStretch(0, 1)
+        inner = QWidget()
+        column = QVBoxLayout(inner)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(10)
+        for part, share in ((top, 0), (self.payout_tabs, 3), (past, 0), (self.payout_history, 2)):
+            column.addWidget(part, share) if isinstance(part, QWidget) else column.addLayout(part)
+        for table in (self.payout_tabs, self.payout_history):
+            table.setMinimumHeight(140)
+        return _page("Payout", _scrolling(inner), stretch={1: 1})
+
+    def _show_payout(self) -> None:
+        found, past = open_payout(self.store.data), past_payouts(self.store.data)
+        self.payout_total.setText(amounts_words(found.total) or "Nothing to pay out")
+        number = len(found.sales)
+        since = f" since the payout of {when(past[0].time)}" if past else ""
+        self.payout_since.setText(f"{number} {'sale' if number == 1 else 'sales'}{since}")
+        self.payout_notes.setText("\n".join(found.notes))
+        self.payout_notes.setVisible(bool(found.notes))
+        for button in (self.copy_report, self.pay):
+            button.setEnabled(bool(found.sales))
+        self.undo_pay.setEnabled(bool(past))
+        _fill(self.payout_tabs, [(tab, str(n), amounts_words(a)) for tab, (n, a) in found.tabs.items()])
+        _fill(self.payout_history, [(when(p.time), str(p.count), amounts_words(p.total)) for p in past])
+        self._show_split()
+
+    def _show_split(self) -> None:
+        total, people = open_payout(self.store.data).total, self.people.value()
+        each, left = split_words(total, people)
+        self.payout_split.setText((each + (f", {left} left over" if left else "")) if total and people > 1 else "")
+
+    def _people_changed(self) -> None:
+        self.settings.people = self.people.value()
+        self.controller.settings_changed.emit()
+        self._show_split()
+
+    def _copy_report(self) -> None:
+        text = report(open_payout(self.store.data), self.people.value(), self.with_items.isChecked())
+        QGuiApplication.clipboard().setText(text)
+        self.payout_since.setText("Report copied. Paste it into your chat")
+
+    def _pay(self) -> None:
+        shown = open_payout(self.store.data)
+        question = (
+            f"Mark {amounts_words(shown.total)} as paid out? The next payout then starts at zero. "
+            "You pay in the game yourself."
+        )
+        if self._is_sure("Paid out", question):
+            pay(shown, datetime.now().astimezone())
+            self.store.save()
+            self._data_changed()
+            self._show_payout()
+
+    def _undo_pay(self) -> None:
+        last = past_payouts(self.store.data)[0]
+        question = f"Take back the payout of {when(last.time)}? Its {amounts_words(last.total)} count as not paid out."
+        if self._is_sure("Undo payout", question):
+            undo(self.store.data)
+            self.store.save()
+            self._data_changed()
+            self._show_payout()
+
     # Settings
 
     def _settings_page(self) -> QWidget:
@@ -353,6 +466,9 @@ class MainWindow(QMainWindow):
         self.grid_lines = QCheckBox("Show grid lines")
         self.label_seconds = QSpinBox(minimum=5, maximum=60, suffix=" seconds")
         self.bar_scale = QSpinBox(minimum=70, maximum=200, singleStep=5, suffix=" %")
+        self.remind_hours = QSpinBox(minimum=0, maximum=72, suffix=" hours", specialValueText="Never")
+        self.with_windows = QCheckBox("Start together with Windows")
+        self.with_windows.clicked.connect(autostart.set_on)
         self.preview = Preview(s)
         self.key_fields, self.key_message = {}, label()
         self.key_message.setStyleSheet(f"color: {RED_TEXT}")
@@ -371,9 +487,12 @@ class MainWindow(QMainWindow):
         more.addRow("", self.grid_lines)
         more.addRow("Labels in Sales History stay for", self.label_seconds)
         more.addRow("Size of the bar", self.bar_scale)
+        more.addRow("Remind me to check sales after", self.remind_hours)
+        more.addRow("", self.with_windows)
         self.grid_lines.toggled.connect(self._settings_edited)
         self.label_seconds.valueChanged.connect(self._settings_edited)
         self.bar_scale.valueChanged.connect(self._settings_edited)
+        self.remind_hours.valueChanged.connect(self._settings_edited)
         self.reset_look = QPushButton("Reset look")
         self.reset_look.clicked.connect(self._reset_look)
         self.reset_places = QPushButton("Reset window places")
@@ -384,7 +503,7 @@ class MainWindow(QMainWindow):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(12)
         grid.addWidget(card(hint, keys, self.key_message, title="Keys"), 0, 0)
-        grid.addWidget(card(more, row(self.reset_places), title="Bar and labels"), 0, 1)
+        grid.addWidget(card(more, row(self.reset_places), title="Bar, labels and start"), 0, 1)
         example = row(self.preview)
         example.addWidget(self.reset_look)
         grid.addWidget(card(example, looks, title="Look of items"), 1, 0, 1, 2)
@@ -398,6 +517,8 @@ class MainWindow(QMainWindow):
         self.grid_lines.setChecked(s.grid_lines)
         self.label_seconds.setValue(s.label_seconds)
         self.bar_scale.setValue(s.bar_scale)
+        self.remind_hours.setValue(s.remind_hours)
+        self.with_windows.setChecked(autostart.is_on())
         for action, field in self.key_fields.items():
             field.setKeySequence(QKeySequence(s.keys[action]))
         self._filling = False
@@ -409,6 +530,7 @@ class MainWindow(QMainWindow):
         s = self.settings
         s.red, s.green = self.look_fields["red"].look, self.look_fields["green"].look
         s.grid_lines, s.label_seconds = self.grid_lines.isChecked(), self.label_seconds.value()
+        s.remind_hours = self.remind_hours.value()
         if self.sender() is self.bar_scale:  # the bar may have been resized with the mouse meanwhile
             self.controller.bar.set_scale(self.bar_scale.value())
         self._settings_changed()
@@ -508,6 +630,9 @@ class MainWindow(QMainWindow):
 
     def _new_league(self) -> None:
         question = "Put all tabs, items and sales aside and start empty? The old data stays in the data folder."
+        unpaid = amounts_words(open_payout(self.store.data).total)
+        if unpaid:
+            question += f"\n\nGuild money not paid out yet: {unpaid}. Copy the report on the page Payout first."
         if self._is_sure("New league", question):
             self.controller.new_league()
             self.refresh()
@@ -580,6 +705,14 @@ def _scrolling(inner: QWidget) -> QScrollArea:
     area = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
     area.setWidget(inner)
     return area
+
+
+def _fill(table: QTableWidget, lines: list[tuple[str, ...]]) -> None:
+    table.setRowCount(len(lines))
+    for n, line in enumerate(lines):
+        for column, text in enumerate(line):
+            table.setItem(n, column, _cell(text))
+    fit_columns(table)
 
 
 def _cell(text: str, colour: str | None = None) -> QTableWidgetItem:

@@ -13,13 +13,14 @@ every sale.
 - 🏷️ **Labels every sale** with its tab: 🟣 `Guild 3`, 🟢 `Solo 5`
 - 🟥🟩 **Shows what is left to record:** red items turn green once they are saved
 - 💰 **Remembers every price** and adds up what solo and guild tabs earned
+- 🤝 **Shows what you owe your guild** since the last payout, with a report to paste into your chat
 - 🔒 **Stays on your PC:** no account, no login, no internet connection
 
-> ✅ **Version 1.0.2 is the stable version.** Recording ten tabs and labelling a real sale both worked in the
-> real game at 2560 x 1440.
+> ✅ **Version 1.1.0.** Recording ten tabs and labelling a real sale worked in the real game at 2560 x 1440. New in this version,
+> and so far only tested automatically: the payout page, one-copy price changes and the reminder.
 
 **Contents:** [Before you start](#-before-you-start) · [Install](#-install) · [First use](#-first-use) ·
-[Every day](#-every-day) · [Keys](#-keys) · [Labels](#-what-the-labels-mean) ·
+[Every day](#-every-day) · [Payout](#-pay-your-guild) · [Keys](#-keys) · [Labels](#-what-the-labels-mean) ·
 [Help](#-something-does-not-work) · [Privacy](#-privacy) · [GGG's rules](#-gggs-rules)
 
 ---
@@ -45,7 +46,10 @@ every sale.
 Closing the window keeps the app running. To end it, right-click the icon → **Quit**.
 
 🔄 **Update:** quit the app, unpack the new version over the old folder and run `install.bat` again. Your data is stored
-elsewhere and is kept.
+elsewhere and is kept. Version 1.1.0 converts it once, and older versions cannot read it afterwards.
+
+🪟 **Start with Windows:** turn it on in **Settings**. Only the small icon appears then. Turn it off again before you move or
+delete this folder.
 
 ---
 
@@ -73,10 +77,34 @@ The app's **Home** page shows your next step all the time.
    says `All new sales read`.
 3. ❓ A row says `HOVER`? Point at it so that the item pops up, then press **F7** while the labels are still there.
 4. 🔍 Open each merchant tab and press **F7** once. Empty slots show what was there and its price.
-5. 🔄 Added items or changed prices? Press **F8** in that tab and copy the red items again.
+5. ➕ **Added items?** Press **F7** in that tab. Only the new items are red. Copy them.
+6. 💱 **Changed a price?** Press **F7** in that tab and copy just that item. The bar says `new price 7 chaos`.
+   This works for 2 minutes after the key press or the last copy.
+
+⏰ If your sales were not checked for 8 hours, the bar reminds you when you come back to the game. Change the time or turn it
+off in **Settings**.
 
 > ⚠️ After switching tabs, always press the key again. The app cannot see that another tab is open. It pauses when the mouse
 > touches another tab name, above the grid or in the game's tab list beside it.
+
+---
+
+## 🤝 Pay your guild
+
+Open the app's window → **Payout**. It shows what the guild tabs earned since the last payout, in total and for each tab.
+
+![The Payout page](docs/images/payout.png)
+
+1. 👥 **Split between:** enter how many people share, and see what each one gets. Only whole orbs are split, the rest is shown
+   as left over. Currencies are never converted.
+2. 📋 **Copy report**, then paste it into your chat. Tick **List every item** to add each sale.
+3. 💸 Hand over the orbs in the game yourself, then click **Mark as paid out**. The next payout starts at zero.
+
+Wrong click? **Undo last payout** takes it back. A yellow line tells you if sales are missing from the total, for example because
+their tab is not known.
+
+📊 Want your own statistics? **Sales** → **Copy as table**, then paste it into a spreadsheet. **Items** shows how long each item
+has been listed.
 
 ---
 
@@ -129,7 +157,7 @@ was found yet. Did you take the item out yourself? Choose **Mark as not sold**.
 - 👯 **Identical items** (same name, price and stats) in a solo *and* a guild tab cannot be told apart by anyone. The app
   then says `HOVER` or `UNKNOWN`. The same happens if you move an item between solo and guild and it sells before the next
   full check.
-- 💱 **A changed price** is only known after you record the tab again.
+- 💱 **A changed price** is only known after you copy the item again.
 - 🔂 **Nine or more equal sales in a row** (same name and price) can be more than one screen shows. The check may then not
   finish. The app says so.
 - 📜 **The game's list is limited**, probably to about 100 sales. Check before that many pile up.
@@ -164,6 +192,7 @@ Open the app's window → **Help**. Each line with a ✗ says what to do.
 | `Modifier details are missing` | Try Ctrl+Alt+C |
 | Renamed or deleted a merchant tab | Window → **Items** → choose the old name → **This tab does not exist any more** |
 | The frames do not fit | Window → **Help** → **Calibrate again** |
+| `another item. Press the key again to record it` | After a check, a copy can only change a price. Press F7 again and copy the red items |
 | New league | Window → **Help** → **New league**. Old data is kept in a separate file |
 
 </details>
@@ -188,11 +217,13 @@ whole game screen, so look at them before you share them.
 
 - 🌐 The app has **no network code**. It never contacts GGG, a trade site or anyone else.
 - 📸 Screen pictures are used in memory and never saved. Only the test tool above saves pictures.
-- 📋 The clipboard is read only when you press Ctrl+C while a recording or check is running and the game is in front. If
-  another program copies an item text at that time, the app reads that too, once.
+- 📋 The clipboard is read only when you press Ctrl+C while the game is in front and a recording or check is running, or ended less
+  than 2 minutes ago. If another program copies something at that time, the app reads that too, once. The app writes to the
+  clipboard only when you click one of its copy buttons.
 - 💾 Everything is stored in one folder on your PC: `%LOCALAPPDATA%\PoE2MerchantLedgerEnhanced`. The log in it contains no
   item names or prices.
-- 🗑️ **Uninstall:** quit the app, then delete that folder and this one.
+- 🪟 **Start together with Windows** adds one entry to your own Windows start list, only if you tick it.
+- 🗑️ **Uninstall:** turn off **Start together with Windows**, quit the app, then delete that folder and this one.
 
 ---
 
@@ -231,10 +262,10 @@ it does.
 | Part | Files in `ledger/` |
 |---|---|
 | Reading pictures and text | `ocr.py`, `tabs.py`, `history.py`, `items.py`, `layout.py` |
-| Deciding | `recording.py`, `flow.py`, `intake.py`, `matching.py`, `prices.py` |
+| Deciding | `recording.py`, `flow.py`, `intake.py`, `matching.py`, `prices.py`, `payout.py` |
 | Windows | `win.py` (the only file that talks to Windows itself) |
 | What you see | `overlay.py`, `bar.py`, `home.py`, `main_window.py`, `window.py`, `tray.py`, `theme.py` |
-| Everything together | `app.py`, `__main__.py`, `store.py`, `settings.py` |
+| Everything together | `app.py`, `__main__.py`, `store.py`, `settings.py`, `autostart.py` |
 
 🛡️ `tests/test_safety.py` fails if network code, simulated input, hooks or memory access are ever added, or if the screen or
 clipboard is read in a new place. The design and its decisions are in `docs/design`. What to try by hand before a

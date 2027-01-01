@@ -440,3 +440,63 @@ def test_one_move_explains_one_missing_item(store, rec):
 def test_mouse_below_an_item_is_not_on_it(store, rec):
     rec.press(reading("Guild 3", cell(0)), at(0))
     assert "hold the mouse over an item" in rec.copy(A, (0, 1), True).message
+
+
+# New prices without a new recording
+
+
+def checked(rec, store):
+    record(rec, "Solo 1", (cell(0), A), (cell(1, shade=90), B))
+    rec.press(reading("Solo 1", cell(0), cell(1, shade=90)), at(5))
+    rec.only_prices = True
+
+
+def test_one_copy_changes_one_price(store, rec):
+    checked(rec, store)
+    out = rec.copy(item("Glyph Scar Sapphire", "7 chaos"), (0, 0), True)
+    assert "new price 7 chaos" in out.message and out.complete
+    assert [str(i.item.price.amount) for i in store.data.items] == ["7", "5"]
+    assert store.data.items[0].recorded_at == at(5) and len(store.data.items) == 2
+
+
+def test_same_price_is_told(store, rec):
+    checked(rec, store)
+    assert "price unchanged" in rec.copy(A, (0, 0), True).message
+
+
+def test_another_item_changes_nothing_while_only_prices_are_taken(store, rec):
+    """It may be an item of the stash, which opens at the same place."""
+    checked(rec, store)
+    before = store.data.items[0].item
+    assert "another item" in rec.copy(item("Zeal Ruby"), (0, 0), True).message
+    assert store.data.items[0].item is before and states(store) == [
+        ("Bramble Shard Emerald", "Solo 1", "present"), ("Glyph Scar Sapphire", "Solo 1", "present")]  # fmt: skip
+
+
+def test_text_without_a_price_keeps_the_price(store, rec):
+    checked(rec, store)
+    assert "no price" in rec.copy(item("Glyph Scar Sapphire", None), (0, 0), True).message
+    assert store.data.items[0].item.price is not None
+
+
+# Since when an item is for sale
+
+
+def test_listed_since_the_first_recording(store, rec):
+    record(rec, "Solo 1", (cell(0), A))
+    record(rec, "Solo 1", (cell(0), item("Glyph Scar Sapphire", "7 chaos")), minute=60)
+    assert store.data.items[0].listed_at == at(0)
+
+
+def test_listed_stays_when_the_item_moves(store, rec):
+    record(rec, "Solo 1", (cell(0), A))
+    record(rec, "Solo 1", (cell(5), A), minute=60)
+    record(rec, "Solo 2", (cell(3), A), minute=90)
+    rec.press(reading("Solo 1"), at(95))
+    assert [(i.tab_name, i.listed_at) for i in store.data.items] == [("Solo 2", at(0))]
+
+
+def test_another_item_in_the_slot_is_listed_anew(store, rec):
+    record(rec, "Solo 1", (cell(0), A))
+    record(rec, "Solo 1", (cell(0), B), minute=60)
+    assert {i.item.name: i.listed_at for i in store.data.items}["Bramble Shard Emerald"] == at(60)

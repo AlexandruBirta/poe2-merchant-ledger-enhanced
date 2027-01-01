@@ -802,3 +802,89 @@ def test_bar_follows_a_smaller_game_window(w, merchant):
     w.c.game_tick()
     place = w.bar.rect_on_screen()
     assert place.y + place.h <= 1080
+
+
+# New prices after a check
+
+
+def finished(w, merchant, keep=2):
+    """A tab with two recorded items, just checked."""
+    tab = few_items(merchant, keep)
+    w.key("record_tab", tab)
+    w.copy(item().raw, (0, 0))
+    w.copy(item("Doom Loop Ruby").raw, (1, 0))
+    w.mouse = OUTSIDE
+    w.key("check", tab)
+    assert w.view.red == ()
+
+
+def test_price_is_updated_with_one_copy_after_a_check(w, merchant):
+    finished(w, merchant)
+    assert "New price?" in w.message
+    assert w.copy(item(price="7 chaos").raw, (0, 0)) == 1
+    assert w.store.data.items[0].item.price.amount == 7 and "new price 7 chaos" in w.message
+    assert w.c.health.copy_ok
+
+
+def test_prices_can_be_updated_only_for_a_while(w, merchant):
+    finished(w, merchant)
+    w.later(200)
+    w.c.mouse_tick()
+    assert w.copy(item(price="7 chaos").raw, (0, 0)) == 0 and not w.c.mouse_timer.isActive()
+
+
+@pytest.mark.parametrize("leave", ["strip", "key", "overlay"])
+def test_no_price_is_taken_after_leaving_the_tab(w, merchant, history, leave):
+    finished(w, merchant)
+    if leave == "strip":
+        w.mouse = (500, 190)
+        w.c.mouse_tick()
+        assert "Paused" not in w.message
+    elif leave == "key":
+        w.key("check", history)
+    else:
+        w.key("overlay")
+    assert w.copy(item(price="7 chaos").raw, (0, 0)) == 0
+    assert w.store.data.items[0].item.price.amount == 10
+
+
+def test_copies_beside_the_grid_are_left_alone_after_a_check(w, merchant):
+    finished(w, merchant)
+    before = w.message
+    w.mouse = OUTSIDE
+    w.copy(item(price="7 chaos").raw)
+    assert w.message == before
+
+
+# Reminder
+
+
+def test_reminder_once_when_the_game_comes_back(w, history):
+    w.key("check", history)
+    assert w.store.data.sales_checked_at == w.now
+
+    def come_back():
+        w.game = None
+        w.c.game_tick()
+        w.game = GAME
+        w.c.game_tick()
+
+    come_back()
+    assert "last checked" not in w.message
+    w.later(9 * 3600)
+    come_back()
+    assert w.message == "Sales last checked 9 hours ago. Open Sales History, press F7"
+    w.c._say("something else")
+    come_back()
+    assert w.message == "something else"
+
+
+def test_reminder_can_be_switched_off(w, history):
+    w.key("check", history)
+    w.settings.remind_hours = 0
+    w.game = None
+    w.c.game_tick()
+    w.later(99 * 3600)
+    w.game = GAME
+    w.c.game_tick()
+    assert "last checked" not in w.message

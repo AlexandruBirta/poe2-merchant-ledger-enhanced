@@ -2,9 +2,9 @@
 
 ## State
 
-Version 1.0.2, 1 January 2027, **stable**. 752 tests, clean on Python 3.12 and 3.14. A full recording of ten tabs worked in the real game,
+Version 1.1.0, 1 January 2027. 790 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
 and the saved data was checked: no gaps, overlaps or wrong sizes. The first new sale got the right label by name
-and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new sale.
+and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new sale, and everything new in 1.1.0.
 
 ## How it got here
 
@@ -14,6 +14,7 @@ and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new s
 3. **Second review:** tolerance for misread rows, removed tabs, damaged files, new window with a sidebar.
 4. **Final review:** equal offers in one tab, polished window, unused code removed, short README.
 5. **First real use (1.0.1, 1.0.2):** large weapons and staves, the first F10 after changing the tab, the game's tab list.
+6. **Daily use (1.1.0):** new price with one copy, payout page, reminder, days listed, sales as a table, start with Windows.
 
 Wishes of the owner that shaped it: red until copied, then green; each new recording starts red; success only when all items are green;
 works without setup for 2560x1440; default look that can be changed; everything as simple as possible.
@@ -34,6 +35,7 @@ works without setup for 2560x1440; default look that can be changed; everything 
 | The game's tab list beside the grid did not pause the recording, so a copy could go to the tab before (1.0.2) | Look for every way to open another tab |
 | A weapon with a thin handle between two columns was cut in half (1.0.2) | Slot edges were skipped on both sides, which left a blind strip |
 | The log did not say why a key press recorded nothing (1.0.2) | Log every refusal with its message |
+| A sale found while the question "Mark as paid out?" was open would have been marked too (1.1.0, found before release) | Act on what was shown, not on the data of now |
 | One Ctrl+C was read several times | Ignore repeated notices before reading |
 
 ## Known limits, left on purpose
@@ -52,5 +54,6 @@ works without setup for 2560x1440; default look that can be changed; everything 
 ## Open
 
 - [ ] A `HOVER` row in the real game (`TODO.md`, part 5) and the rest of the hand test, then fix the readers with the new pictures as tests
+- [ ] Try 1.1.0 in the real game (`TODO.md`, part 6)
 - [ ] Update Pillow to 13.1.0 and Qt to 6.12.2 when they are out
 - [ ] Split `Intake._accept`, the hardest function to follow, without changing what it does

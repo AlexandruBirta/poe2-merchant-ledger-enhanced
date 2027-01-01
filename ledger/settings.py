@@ -42,6 +42,8 @@ class Settings:
     bar_position: tuple[int, int] | None = None
     prices_place: Rect | None = None
     monitors: str = ""
+    remind_hours: int = 8  # 0: never
+    people: int = 1  # who share the guild money
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -138,4 +140,6 @@ _READ = {
     "bar_position": _optional(_position),
     "prices_place": _optional(lambda raw: Rect(*(int(raw[k]) for k in ("x", "y", "w", "h")))),
     "monitors": str,
+    "remind_hours": _number(0, 72),
+    "people": _number(1, 99),
 }

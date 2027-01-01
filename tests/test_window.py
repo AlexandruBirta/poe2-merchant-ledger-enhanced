@@ -3,6 +3,7 @@ import re
 import sys
 import time
 from dataclasses import replace
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
 )
 
-from ledger import NOTICE, __version__
+from ledger import NOTICE, __version__, autostart
 from ledger.__main__ import App, main, set_up_log
 from ledger.app import Health
 from ledger.items import Price
@@ -290,7 +291,7 @@ def test_home_says_what_is_read(program):
 
 def test_sidebar_opens_every_page(program):
     window = program().window
-    assert [b.text() for b in window.nav.buttons()] == ["Home", "Items", "Sales", "Settings", "Help"]
+    assert [b.text() for b in window.nav.buttons()] == ["Home", "Items", "Sales", "Payout", "Settings", "Help"]
     for number, button in enumerate(window.nav.buttons()):
         button.click()
         assert window.pages.currentIndex() == number
@@ -300,10 +301,10 @@ def test_help_is_marked_when_something_is_wrong(program):
     p = program()
     p.controller.health.game_found = True
     p.window.refresh()
-    assert p.window.nav.buttons()[4].property("alert") is False
+    assert p.window.nav.buttons()[5].property("alert") is False
     p.controller.health.calibration_problem = "The slots are not square"
     p.window.refresh()
-    assert p.window.nav.buttons()[4].property("alert") is True
+    assert p.window.nav.buttons()[5].property("alert") is True
 
 
 def more_sales(store):
@@ -725,3 +726,117 @@ def test_hidden_item_is_not_chosen(program):
     panel.table.selectRow(0)
     panel.search.setText("no such item")
     assert panel._chosen_id() is None and not panel.not_sold.isEnabled()
+
+
+# Payout
+
+
+def test_payout_page_pays_and_undoes(program, monkeypatch):
+    p = program()
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    window = p.window
+    window.refresh()
+    assert window.payout_total.text() == "3 exalted" and rows(window.payout_tabs) == [["Guild 1", "1", "3 exalted"]]
+    window.people.setValue(2)
+    assert "1 exalted each" in window.payout_split.text() and "1 exalted left" in window.payout_split.text()
+    assert p.settings.people == 2
+    window.copy_report.click()
+    assert "Total: 3 exalted" in QApplication.clipboard().text()
+    window.pay.click()
+    assert p.store.data.sales[0].paid_at and window.payout_total.text() == "Nothing to pay out"
+    assert not window.pay.isEnabled() and len(rows(window.payout_history)) == 1
+    window.undo_pay.click()
+    assert p.store.data.sales[0].paid_at is None and window.payout_total.text() == "3 exalted"
+    assert not window.undo_pay.isEnabled()
+
+
+def test_payout_needs_a_yes(program, monkeypatch):
+    p = program()
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.No)
+    p.window.refresh()
+    p.window.pay.click()
+    assert p.store.data.sales[0].paid_at is None
+
+
+def test_home_names_what_is_not_paid_out(program):
+    window = program().window
+    window.refresh()
+    assert window.unpaid.text() == "Not paid out yet: 3 exalted"
+
+
+def test_new_league_warns_about_open_payouts(program, monkeypatch):
+    p, asked = program(), []
+    monkeypatch.setattr(QMessageBox, "question", lambda *parts: asked.append(parts[2]) or QMessageBox.StandardButton.No)
+    p.window.new_league.click()
+    assert "3 exalted" in asked[0]
+
+
+# Smaller helpers
+
+
+def test_shown_sales_are_copied_as_a_table(program):
+    p = program()
+    more_sales(p.store)
+    p.window.refresh()
+    p.window.sales_filter.setCurrentText("Guild")
+    p.window.copy_sales.click()
+    lines = [line.split("\t") for line in QApplication.clipboard().text().splitlines()]
+    assert lines[0] == ["Item", "Amount", "Currency", "From", "First seen", "Paid out"]
+    assert len(lines) == 2 and lines[1][:4] == ["Glyph Scar2 Sapphire", "3", "exalted", "Guild 1"]
+
+
+def test_days_since_listing(program):
+    p = program()
+    for entry in p.store.data.items:
+        entry.listed_at = datetime.now().astimezone() - timedelta(days=5, hours=1)
+    p.window.refresh()
+    table = p.window.panel.table
+    assert {r[1]: r[6] for r in rows(table)}["row 1, column 1"] == "5 days"
+    assert not table.isColumnHidden(6) and p.prices.panel.table.isColumnHidden(6)
+
+
+def test_start_with_windows(program):
+    p = program()
+    p.window.refresh()
+    assert not p.window.with_windows.isChecked() and not autostart.is_on()
+    p.window.with_windows.click()
+    command = autostart._run_key().value(autostart.NAME)
+    assert autostart.is_on() and command.endswith('start.bat" tray')
+    p.window.with_windows.click()
+    assert not autostart.is_on()
+
+
+@pytest.mark.parametrize("arguments,opens", [(["ledger"], True), (["ledger", "tray"], False)])
+def test_start_with_windows_stays_in_the_tray(app, tmp_path, monkeypatch, arguments, opens):
+    shown = []
+    monkeypatch.setattr(sys, "argv", arguments)
+    monkeypatch.setattr(App, "start", lambda self, tray=False: shown.append(not tray) or self.stop())
+    monkeypatch.setattr(QApplication, "exec", lambda *_: 0)
+    assert main(tmp_path) == 0 and shown == [opens]
+
+
+def test_nothing_overlaps_on_the_payout_page_in_the_smallest_window(program):
+    p = program()
+    p.window.show()
+    p.window.open_page("Payout")
+    p.window.payout_notes.setText("one\ntwo\nthree")
+    p.window.payout_notes.setVisible(True)
+    p.window.resize(p.window.minimumSize())
+    QApplication.processEvents()
+    assert p.window.people.geometry().bottom() < p.window.copy_report.geometry().top()
+    assert p.window.payout_notes.geometry().bottom() < p.window.people.geometry().top()
+
+
+def test_a_sale_found_while_the_question_is_open_is_not_paid(program, monkeypatch):
+    p = program()
+    p.window.refresh()
+
+    def answer_late(*_):
+        late = Sale(90, "Late Ring", False, Price(Decimal(9), "Chaos Orb"), False, False, at(9), "Guild 1", "GUILD",
+                    None, "", False, False)  # fmt: skip
+        p.store.data.sales.insert(0, late)
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", answer_late)
+    p.window.pay.click()
+    assert p.window.payout_total.text() == "9 chaos"

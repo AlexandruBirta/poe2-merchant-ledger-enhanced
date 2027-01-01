@@ -82,3 +82,14 @@ def app():
     instance = QApplication.instance() or QApplication([])
     apply_dark(instance)
     return instance
+
+
+@pytest.fixture(autouse=True)
+def no_registry(tmp_path, monkeypatch):
+    """The tests must never change what starts with the real Windows."""
+    from PySide6.QtCore import QSettings
+
+    from ledger import autostart
+
+    place = str(tmp_path / "run.ini")
+    monkeypatch.setattr(autostart, "_run_key", lambda: QSettings(place, QSettings.Format.IniFormat))

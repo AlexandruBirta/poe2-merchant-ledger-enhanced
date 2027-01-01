@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ledger.items import Item, Price, parse_item
 
-VERSION = 1
+VERSION = 2  # 1 had no paid_at, listed_at and sales_checked_at
 STATES = ("present", "gone", "sold", "not_sold")
 
 
@@ -48,6 +48,7 @@ class StoredItem:
     gone_at: datetime | None
     state: str  # present, gone (assumed sold), sold (confirmed) or not_sold
     new_here: bool = False  # recorded where another or no item was known, so it may have been moved from elsewhere
+    listed_at: datetime | None = None  # first recorded, kept when the item moves or gets another price
 
 
 @dataclass
@@ -65,6 +66,7 @@ class Sale:
     reason: str
     confirmed: bool
     final: bool
+    paid_at: datetime | None = None  # when its money was paid out to the guild
 
 
 @dataclass
@@ -79,6 +81,7 @@ class Data:
     items: list[StoredItem] = field(default_factory=list)
     sales: list[Sale] = field(default_factory=list)  # newest first
     round: Round | None = None
+    sales_checked_at: datetime | None = None  # last time all new sales were read
 
 
 class Store:
@@ -150,6 +153,7 @@ def _to_json(data: Data) -> dict:
         "items": items,
         "sales": [_plain(asdict(s)) for s in data.sales],
         "round": _plain(asdict(data.round)) if data.round else None,
+        "sales_checked_at": _plain(data.sales_checked_at),
     }
 
 
@@ -162,8 +166,14 @@ def _plain(value):
 
 
 def _from_json(raw: dict) -> Data:
-    if raw["version"] != VERSION:
+    if raw["version"] not in (1, VERSION):
         raise ValueError("unknown version")
+    if raw["version"] == 1:
+        raw = raw | {
+            "items": [i | {"listed_at": i["recorded_at"]} for i in raw["items"]],
+            "sales": [s | {"paid_at": None} for s in raw["sales"]],
+            "sales_checked_at": None,
+        }
     if not all(re.fullmatch(r"(Solo|Guild) [1-9]\d{0,3}", t["name"]) for t in raw["tabs"]):
         raise ValueError("unknown tab name")
     if not all(i["state"] in STATES for i in raw["items"]):
@@ -172,13 +182,14 @@ def _from_json(raw: dict) -> Data:
         tabs=[Tab(**_times(t, "checked_at", "recorded_at")) for t in raw["tabs"]],
         items=[
             StoredItem(
-                **_times(i, "recorded_at", "last_seen", "gone_at")
+                **_times(i, "recorded_at", "last_seen", "gone_at", "listed_at")
                 | {"icon": base64.b64decode(i["icon"]), "item": parse_item(i["item"]) if i["item"] else None}
             )
             for i in raw["items"]
         ],
-        sales=[Sale(**_times(s, "first_seen") | {"price": _price(s["price"])}) for s in raw["sales"]],
+        sales=[Sale(**_times(s, "first_seen", "paid_at") | {"price": _price(s["price"])}) for s in raw["sales"]],
         round=Round(**_times(raw["round"], "started_at")) if raw["round"] else None,
+        sales_checked_at=datetime.fromisoformat(raw["sales_checked_at"]) if raw["sales_checked_at"] else None,
     )
 
 

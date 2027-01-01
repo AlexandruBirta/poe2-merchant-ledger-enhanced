@@ -30,10 +30,9 @@ from PySide6.QtWidgets import (
 from ledger import APP_NAME, screens, tabs
 from ledger.app import Health
 from ledger.flow import GROUPS, View
-from ledger.items import Price
 from ledger.layout import EMPTY_SLOT, Layout, Rect
 from ledger.overlay import Overlay
-from ledger.prices import incomplete_tabs, price_list, sums
+from ledger.prices import amounts_words, incomplete_tabs, price_list, price_words, sums
 from ledger.settings import STYLES, Look, Settings
 from ledger.store import Store
 from ledger.tabs import GridItem
@@ -78,12 +77,6 @@ class Pills(QStyledItemDelegate):
         return QSize(size.width() + 20, size.height())
 
 
-def price_words(price: Price | None) -> str:
-    if price is None:
-        return "no price"
-    return f"{price.amount.normalize():f} {price.currency.removesuffix(' Orb').lower()}"
-
-
 def make_table(*titles: str, wide: int, name: str) -> QTableWidget:
     table = QTableWidget(0, len(titles), accessibleName=name)
     table.setHorizontalHeaderLabels(titles)
@@ -114,6 +107,14 @@ def when(time: datetime | None) -> str:
     return f"{time.astimezone():%d %b %H:%M}" if time else ""
 
 
+def days_since(start: datetime | None, end: datetime) -> tuple[str, int]:
+    """In words, and as a number for sorting."""
+    if start is None:
+        return "", -1
+    days = max((end - start).days, 0)
+    return ("today" if not days else "1 day" if days == 1 else f"{days} days"), days
+
+
 class PricePanel(QWidget):
     """Recorded items with filters, sums and the stats of the chosen one."""
 
@@ -132,7 +133,10 @@ class PricePanel(QWidget):
         self.tab_filter = QComboBox(accessibleName="Tab")
         self.status_filter = QComboBox(accessibleName="Status")
         self.status_filter.addItems(["All statuses", "in tab", "sold?", "sold", "not sold"])
-        self.table = make_table("Tab", "Slot", "Item", "Price", "Status", "As of", wide=2, name="Recorded items")
+        self.table = make_table(
+            "Tab", "Slot", "Item", "Price", "Status", "As of", "Listed", wide=2, name="Recorded items"
+        )
+        self.table.setColumnHidden(6, not searchable)  # no room beside the game
         self.table.sortItems(0)
         self.sums = QLabel(wordWrap=True)
         self.stats = QLabel("Choose an item to see its stats", wordWrap=True, textFormat=Qt.TextFormat.PlainText)
@@ -160,6 +164,7 @@ class PricePanel(QWidget):
 
     def refresh(self) -> None:
         lines, missing = price_list(self.store.data), incomplete_tabs(self.store.data)
+        now = datetime.now().astimezone()
         self.notice.setText(f"Not complete, prices may be missing: {', '.join(missing)}" if missing else "")
         self.notice.setVisible(bool(missing))
         choices = ["All tabs", *GROUPS, *dict.fromkeys(line.tab for line in lines)]
@@ -181,6 +186,7 @@ class PricePanel(QWidget):
                 (price_words(line.price), price),
                 (line.status, line.status),
                 (when(line.seen), line.seen),
+                days_since(line.listed, now if line.status == "in tab" else line.seen),
             )
             for column, (text, value) in enumerate(cells):
                 self.table.setItem(n, column, _Cell(text, value))
@@ -199,8 +205,7 @@ class PricePanel(QWidget):
         """Solo and guild apart, and listed, assumed and confirmed apart."""
         result = []
         for (group, status), amounts in sums(lines).items():
-            parts = ", ".join(price_words(Price(amount, currency)) for currency, amount in amounts.items())
-            result.append(f"{group.title()}, {status}: {parts}")
+            result.append(f"{group.title()}, {status}: {amounts_words(amounts)}")
         return sorted(result)
 
     def _filter(self) -> None:

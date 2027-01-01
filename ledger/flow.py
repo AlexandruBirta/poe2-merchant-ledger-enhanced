@@ -11,6 +11,7 @@ from ledger.tabs import GridItem, StripTab, TabReading
 
 GROUPS = ("Solo", "Guild")
 ACTION = {"current": "record_tab", "all": "record_all"}
+NEW_PRICE = ". New price? Copy that item again"
 STOPPED = "Recording stopped. Everything copied is kept"
 
 
@@ -72,7 +73,7 @@ class Flow:
         outcome = self.recorder.copy(item, cell, steady)
         if outcome.tab_id is None:
             return replace(self._view, message=outcome.message)
-        return self._show(outcome)
+        return self._show(outcome, copied=True)
 
     def stop(self) -> View:
         self.recorder.pause()
@@ -83,7 +84,9 @@ class Flow:
 
     def leave_grid(self) -> View:
         """The mouse went to the tab names: another tab may open, so nothing more is recorded here."""
-        message = self.recorder.pause().message
+        done, message = self.recorder.only_prices, self.recorder.pause().message
+        if done:
+            message = self._view.message.removesuffix(NEW_PRICE)
         self._view = replace(self._view, message=message, red=(), green=(), sold=())
         return self._view
 
@@ -106,7 +109,7 @@ class Flow:
         self._view = View(message, left=left, running=self.mode is not None)
         return self._view
 
-    def _show(self, outcome: Outcome) -> View:
+    def _show(self, outcome: Outcome, copied: bool = False) -> View:
         message, running, mode = outcome.message, True, self.mode
         left = self._left() if mode == "all" else ()
         bars = tuple(TabBar(t.x, t.right, self._state(t)) for t in self._strip) if mode == "all" else ()
@@ -120,7 +123,10 @@ class Flow:
             self.store.save()
         elif outcome.complete:
             message += f". Open a red tab, press {self._key_of('record_all')}"
-        if not running:
+        if not running and outcome.green:
+            self.recorder.only_prices = True
+            message += NEW_PRICE if outcome.complete and not copied else ""
+        elif not running:
             self.recorder.pause()
         self._view = View(message, outcome.red, outcome.green, outcome.sold, bars, left, running)
         return self._view

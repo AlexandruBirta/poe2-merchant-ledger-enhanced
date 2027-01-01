@@ -12,7 +12,8 @@ win.Hotkeys -> Controller.key -> _read(action)
 ```
 
 Sales are always settled before the merchant tab is recorded. Ctrl+C goes `__main__` -> `Controller.clipboard_changed` ->
-`items.parse_item` -> `flow.copy`, only while a recorder is active and the game is in front.
+`items.parse_item` -> `flow.copy`, only while a recorder is active and the game is in front. When nothing is red any more, the recorder
+stays active for 2 minutes with `only_prices`: a copy can then change a price and nothing else.
 
 ## Modules in `ledger/`
 
@@ -32,6 +33,8 @@ Sales are always settled before the merchant tab is recorded. Ctrl+C goes `__mai
 | `matching.py` | Which tab did a sale come from |
 | `store.py` | `data.json`: load, atomic save, backup, archive |
 | `settings.py` | `settings.json`: keys, look, places |
+| `payout.py` | Guild money since the last payout, shares, the report, marking and undoing |
+| `autostart.py` | The entry in the user's Windows start list. Tests replace `_run_key`, never touch the real one |
 | `prices.py`, `home.py` | Plain data for the price list and the Home page |
 | `overlay.py`, `bar.py` | Drawn over the game |
 | `main_window.py`, `window.py`, `tray.py`, `theme.py` | Main window, its bigger parts and the price list, icon, one style sheet |
@@ -43,12 +46,15 @@ Sales are always settled before the merchant tab is recorded. Ctrl+C goes `__mai
 - `Tab`: `complete`, `skipped`, `checked_at`, `recorded_at` (start of the last full recording that reached it).
 - `StoredItem.state`: `present` -> `gone` (assumed sold, "sold?") -> `sold` (paired with a sale) or `not_sold`. `item` is None
   until it was copied once. `new_here` marks items that may have been moved from elsewhere.
+  `listed_at` is the first recording and stays when the item moves or gets another price, unlike `recorded_at`.
 - `Sale`: newest first. `baseline` = listed at the starting point. `gap_below` = older sales below were never read.
   `confirmed` = stats compared. `final` = the label no longer changes except by a hover.
+  `paid_at` = paid out to the guild. All sales of one payout have the same time.
+- `sales_checked_at`: the last check that read all new sales, for the reminder.
 - `Round`: a running recording, mode `current` or `all`. It survives a restart.
 
 Times have a time zone. Amounts are `Decimal`. Loading checks version, tab names, states and amounts. If the format changes, raise
-`VERSION` in `store.py` and convert old files: an unknown version counts as damaged.
+`VERSION` in `store.py` and convert old files (see `_from_json`): an unknown version counts as damaged.
 
 ## Rules the code relies on
 
@@ -64,6 +70,8 @@ Times have a time zone. Amounts are `Decimal`. Loading checks version, tab names
 - **Recorder:** pause it whenever the open tab may have changed (mouse on another tab's name in the strip or
   in the game's tab list, on a scroll arrow, lost calibration, window size, overlay off). The open tab's own name does not count.
 - **Refused readings** raise `ReadError` with a fixed text. It goes to the bar, the Help page and the log, so never put item text in it.
+- **New price after a check:** accepted only if the copied text equals the recorded item in everything but the price, and has a price.
+  So a copy in another tab or in the stash cannot change a record.
 - **Errors in Qt slots** must end in `Controller.failed`, which logs only the type and place of an error.
 - **Game text is shown as plain text** (`Qt.TextFormat.PlainText`), never as HTML.
 - **Settings:** the same `Settings` object is shared by all parts, so change it in place.

@@ -84,10 +84,12 @@ class App:
         self._watcher = QFileSystemWatcher([str(self.folder)])
         self._watcher.directoryChanged.connect(self.look_for_second_start)
 
-    def start(self) -> None:
+    def start(self, tray: bool = False) -> None:
+        """With `tray`, started together with Windows, no window opens."""
         self.tray.show()
         self._game_timer.start()
-        self.open_window()
+        if not tray:
+            self.open_window()
         if self.store.damaged:
             QMessageBox.warning(
                 self.window,
@@ -183,7 +185,7 @@ def main(folder: Path | None = None) -> int:
         )
         return 1
     sys.excepthook = lambda _kind, error, _trace: app.controller.failed(error)
-    app.start()
+    app.start(tray="tray" in sys.argv[1:])
     return qt.exec()
 
 

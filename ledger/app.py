@@ -44,6 +44,7 @@ READ = {"record_tab": "current", "record_all": "all", "check": None}
 REPEATED = timedelta(milliseconds=150)  # several notices of one Ctrl+C
 SAME_COPY = timedelta(milliseconds=300)
 STEADY = timedelta(milliseconds=100)
+PRICES_FOR = timedelta(minutes=2)  # after a check or the last copy, a copy may bring a new price
 LONGEST_TEXT = 20_000  # no item has more letters
 MOUSE_MS, GAME_MS = 20, 250
 STRIP = Rect(57, 172, 737, 41)
@@ -103,6 +104,8 @@ class Controller(QObject):
         self._last_notice: datetime | None = None
         self._last_copy: tuple[str, datetime] | None = None
         self._under_mouse, self._since = None, clock()
+        self._prices_until = clock()
+        self._reminded: datetime | None = None  # the last check that was too long ago
         prices.moved.connect(self._prices_moved)
         self.mouse_timer = QTimer(self, interval=MOUSE_MS)
         self.mouse_timer.timeout.connect(self.mouse_tick)
@@ -173,6 +176,9 @@ class Controller(QObject):
         """Only the mouse position is looked at: is it still on one item, or on its way to another tab?"""
         if self._game is None or self._layout is None or not self._on:
             return
+        if self.flow.recorder.only_prices and self._clock() > self._prices_until:
+            self._end_prices()
+            return
         x, y = from_window(self._layout, *self._mouse(self._game))
         in_strip, in_list = self._other_tabs
         scrolls = any(_inside(place, x, y) for place in (*ARROWS, *in_list))
@@ -212,6 +218,19 @@ class Controller(QObject):
             if self.overlay.view or self.overlay.labels:
                 screens.set_rect(self.overlay, _rect(game))
                 self.overlay.show()
+            if came_back:
+                self._remind()
+
+    def _remind(self) -> None:
+        """The game's list is not endless, so sales that are never checked get lost. Said once for each check."""
+        last, hours = self.store.data.sales_checked_at, self.settings.remind_hours
+        if not last or not hours or self.flow.mode or self._reminded == last:
+            return
+        passed = int((self._clock() - last) / timedelta(hours=1))
+        if passed >= hours:
+            self._reminded = last
+            ago = "1 hour" if passed == 1 else f"{passed} hours"
+            self._say(f"Sales last checked {ago} ago. Open Sales History, press {self.settings.keys['check']}")
 
     def _leave_game(self, before: GameWindow) -> None:
         self.overlay.hide()
@@ -304,6 +323,8 @@ class Controller(QObject):
             refused = None if merchant else "Open a merchant tab first"
         except ReadError as error:
             merchant = refused = str(error)
+        if refused and self.flow.recorder.only_prices:
+            self._end_prices()
         self._close_covering_prices(game, history is not None, merchant is not None)
         if merchant is None and (history is None or READ[action]):
             merchant = "Open a merchant tab first" if READ[action] else "Open a merchant tab or Sales History"
@@ -375,6 +396,7 @@ class Controller(QObject):
         result = self.intake.add(page, self._clock())
         apply(self.store, match_sales(data.sales, data.items))
         if result.status in ("reached", "end") and self.intake.started_at:
+            data.sales_checked_at = self._clock()
             finish_check(self.store, self.intake.started_at, result.status == "reached")
         self._rows = list(zip(page.rows, result.sale_ids, strict=True))
         self._handles = scroll_handles(reference)
@@ -442,6 +464,9 @@ class Controller(QObject):
             self._say(str(error))
             return
         x, y = from_window(self._layout, *self._mouse(self._game))
+        if self.flow.recorder.only_prices and tabs.cell_at(x, y) is None:
+            self._note_copy("not used: the mouse was not over the merchant tab")
+            return
         steady = self._item_at(x, y) == self._under_mouse and now - self._since >= STEADY
         self._show(self.flow.copy(item, tabs.cell_at(x, y), steady))
         recorded = any(stored.item is item for stored in self.store.data.items)
@@ -466,10 +491,16 @@ class Controller(QObject):
             self.overlay.show_view(self._game, self._layout, view)
         self._progress = len(view.green), len(view.green) + len(view.red), len(view.left)
         self._say(view.message)
-        if view.running:
+        if self.flow.recorder.only_prices:
+            self._prices_until = self._clock() + PRICES_FOR
+        if view.running or self.flow.recorder.active:
             self.mouse_timer.start()
         else:
             self.mouse_timer.stop()
+
+    def _end_prices(self) -> None:
+        self.flow.recorder.pause()
+        self.mouse_timer.stop()
 
     def _say(self, text: str) -> None:
         self.bar.set_progress(text, *self._progress, self.flow.mode)

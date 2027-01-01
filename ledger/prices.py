@@ -21,12 +21,13 @@ class PriceLine:
     price: Price | None
     status: str
     seen: datetime
+    listed: datetime | None
 
 
 def price_list(data: Data) -> list[PriceLine]:
     """Sorted by tab and slot. A sold item has the price it really sold for."""
     sold_for = {s.item_id: s.price for s in data.sales if s.item_id is not None and s.price}
-    items = sorted((i for i in data.items if i.item), key=lambda i: (_order(i.tab_name), i.row, i.col, i.id))
+    items = sorted((i for i in data.items if i.item), key=lambda i: (tab_order(i.tab_name), i.row, i.col, i.id))
     return [
         PriceLine(
             i.id,
@@ -37,6 +38,7 @@ def price_list(data: Data) -> list[PriceLine]:
             sold_for.get(i.id, i.item.price) if i.state == "sold" else i.item.price,
             STATUS[i.state],
             i.gone_at or i.last_seen,
+            i.listed_at,
         )
         for i in items
     ]
@@ -71,6 +73,21 @@ def _is_known(data: Data, tab) -> bool:
     return tab.skipped or (tab.complete and not old)
 
 
-def _order(name: str) -> tuple[int, int]:
-    word, number = name.split()
-    return GROUPS.index(word), int(number)
+def tab_order(name: str) -> tuple[int, int]:
+    """Solo 2 before Solo 10 before Guild 1. Only GUILD, without a number, comes last."""
+    word, _, number = name.partition(" ")
+    return GROUPS.index(word.title()), int(number or 10_000)
+
+
+def price_words(price: Price | None) -> str:
+    if price is None:
+        return "no price"
+    return f"{price.amount.normalize():f} {currency_word(price.currency)}"
+
+
+def currency_word(currency: str) -> str:
+    return currency.removesuffix(" Orb").lower()
+
+
+def amounts_words(amounts: dict[str, Decimal], between: str = ", ") -> str:
+    return between.join(price_words(Price(amount, currency)) for currency, amount in amounts.items())

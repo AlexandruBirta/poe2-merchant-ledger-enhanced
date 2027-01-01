@@ -114,3 +114,28 @@ def test_endless_nesting_is_damage(tmp_path):
     path.write_text("[" * 200_000, "utf-8")
     with pytest.raises(StoreError):
         Store(path)
+
+
+def test_file_of_the_version_before_is_read(tmp_path):
+    """Version 1 knew no payouts, no first listing and no time of the last check."""
+    path = tmp_path / "data.json"
+    filled(path)
+    raw = json.loads(path.read_text("utf-8"))
+    raw["version"] = 1
+    del raw["sales_checked_at"], raw["sales"][0]["paid_at"]
+    for entry in raw["items"]:
+        del entry["listed_at"]
+    path.write_text(json.dumps(raw), "utf-8")
+    store = Store(path)
+    assert store.damaged is None and store.data.sales_checked_at is None
+    assert store.data.sales[0].paid_at is None
+    assert [i.listed_at for i in store.data.items] == [at(1), None]
+    store.save()
+    assert json.loads(path.read_text("utf-8"))["version"] == 2
+
+
+def test_new_times_are_kept(tmp_path):
+    store = filled(tmp_path / "data.json")
+    store.data.sales[0].paid_at = store.data.sales_checked_at = store.data.items[0].listed_at = at(7)
+    store.save()
+    assert Store(tmp_path / "data.json").data == store.data

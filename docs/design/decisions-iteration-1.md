@@ -112,3 +112,13 @@ Left as they are:
 - The game's tab list beside the grid pauses like the tab strip. Cost: moving the mouse across it also pauses while it is open.
 - The mouse may rest on an empty slot while the key is pressed, because only items have a popup. Anything that does hide slots is still
   refused by the reader.
+
+## 1.1.0: price changes, payout and small helpers
+
+- After a check or a finished recording the recorder stays active for 2 minutes, only for prices. Still one clipboard reading per Ctrl+C.
+  Cost if wrong: a copy is refused, never a wrong record, because the item must be equal apart from its price.
+- A payout marks sales and keeps no second list, so totals cannot disagree with the Sales page. Undo takes back the last one.
+- Sales with `HOVER` or `UNKNOWN` are never counted, only mentioned. Sales listed at the starting point count only with a guild label.
+- The split is in whole orbs of each currency. No rates, because that would need the internet.
+- The reminder appears only when the game comes back to the front. It uses the time of the last complete check, no screen reading.
+- Left out: the usual time until a sale, setting the tab of an `UNKNOWN` sale by hand, names of the people who share.
