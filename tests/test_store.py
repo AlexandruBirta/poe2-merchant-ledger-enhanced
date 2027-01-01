@@ -1,3 +1,4 @@
+import json
 import os
 from decimal import Decimal
 
@@ -86,3 +87,30 @@ def test_archive_starts_fresh(tmp_path):
     assert old.exists() and "2027-01-01" in old.name
     assert store.data.items == [] and Store(tmp_path / "data.json").data.items == []
     assert store.archive(at(0)) != old  # twice on one day keeps both
+
+
+@pytest.mark.parametrize("damage", [
+    lambda raw: raw["items"][0].update(state="lost"),
+    lambda raw: raw["tabs"][0].update(name="My tab"),
+    lambda raw: raw["sales"][0]["price"].update(amount="Infinity"),
+    lambda raw: raw.update(version=99),
+])  # fmt: skip
+def test_unusable_content_falls_back_to_the_copy(tmp_path, damage):
+    path = tmp_path / "data.json"
+    filled(path).save()
+    Store(path).save()
+    raw = json.loads(path.read_text("utf-8"))
+    damage(raw)
+    path.write_text(json.dumps(raw), "utf-8")
+    store = Store(path)
+    assert store.data.items and store.damaged.exists()
+    assert json.loads(store.damaged.read_text("utf-8")) == raw
+    store.save()
+    assert Store(path).damaged is None and json.loads(store.damaged.read_text("utf-8")) == raw
+
+
+def test_endless_nesting_is_damage(tmp_path):
+    path = tmp_path / "data.json"
+    path.write_text("[" * 200_000, "utf-8")
+    with pytest.raises(StoreError):
+        Store(path)

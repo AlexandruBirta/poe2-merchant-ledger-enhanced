@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import re
 import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
@@ -12,6 +13,7 @@ from pathlib import Path
 from ledger.items import Item, Price, parse_item
 
 VERSION = 1
+STATES = ("present", "gone", "sold", "not_sold")
 
 
 class StoreError(Exception):
@@ -84,6 +86,7 @@ class Store:
         self.path = path
         self._backup = path.with_name(path.name + ".bak")
         self._file_is_good = True
+        self.damaged: Path | None = None  # where the unreadable file was put, if the older copy had to be used
         self.data = self._load()
 
     def next_id(self) -> int:
@@ -105,10 +108,7 @@ class Store:
     def archive(self, now: datetime) -> Path:
         """Put the data of a finished league aside and start empty."""
         self.save()
-        number, old = 1, self.path.with_name(f"data-{now:%Y-%m-%d}.json")
-        while old.exists():
-            number += 1
-            old = self.path.with_name(f"data-{now:%Y-%m-%d}-{number}.json")
+        old = _unused(self.path.with_name(f"data-{now:%Y-%m-%d}.json"))
         shutil.copyfile(self.path, old)
         self.data = Data()
         self.save()
@@ -119,10 +119,23 @@ class Store:
             return Data()
         for path in (self.path, self._backup):
             try:
-                return _from_json(json.loads(path.read_text("utf-8")))
-            except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
+                data = _from_json(json.loads(path.read_text("utf-8")))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError, RecursionError):
                 self._file_is_good = False
+                continue
+            if path == self._backup and self.path.exists():
+                self.damaged = _unused(self.path.with_name("data-damaged.json"))
+                shutil.copyfile(self.path, self.damaged)
+            return data
         raise StoreError(f"The data file and its copy are damaged:\n{self.path}\n{self._backup}")
+
+
+def _unused(path: Path) -> Path:
+    number, free = 1, path
+    while free.exists():
+        number += 1
+        free = path.with_name(f"{path.stem}-{number}{path.suffix}")
+    return free
 
 
 def _to_json(data: Data) -> dict:
@@ -151,6 +164,10 @@ def _plain(value):
 def _from_json(raw: dict) -> Data:
     if raw["version"] != VERSION:
         raise ValueError("unknown version")
+    if not all(re.fullmatch(r"(Solo|Guild) [1-9]\d{0,3}", t["name"]) for t in raw["tabs"]):
+        raise ValueError("unknown tab name")
+    if not all(i["state"] in STATES for i in raw["items"]):
+        raise ValueError("unknown state")
     return Data(
         tabs=[Tab(**_times(t, "checked_at", "recorded_at")) for t in raw["tabs"]],
         items=[
@@ -166,6 +183,8 @@ def _from_json(raw: dict) -> Data:
 
 
 def _price(raw: dict | None) -> Price | None:
+    if raw and not Decimal(raw["amount"]).is_finite():
+        raise ValueError("unknown amount")
     return raw and Price(Decimal(raw["amount"]), raw["currency"])
 
 

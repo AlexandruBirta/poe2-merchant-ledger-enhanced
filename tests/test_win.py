@@ -135,3 +135,9 @@ def test_capture_never_shows_own_windows(monkeypatch, fails):
     else:
         assert capture(GameWindow(0, 0, 20, 10), own).size == (20, 10)
     assert log == [("bar", 0.0), "flush", "flush", "grab", ("bar", 0.9)]
+
+
+@pytest.mark.parametrize("text", ["ctrl+c", "Alt+F4", "alt+f4", "Ctrl+Alt+c"])
+def test_keys_with_a_fixed_meaning_are_refused(text):
+    with pytest.raises(ValueError):
+        parse_keys(text)

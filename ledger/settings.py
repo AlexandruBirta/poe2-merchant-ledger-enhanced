@@ -83,12 +83,12 @@ def load(path: Path) -> Settings:
     try:
         raw = json.loads(path.read_text("utf-8"))
         names = [f.name for f in fields(Settings) if f.name in raw]
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, RecursionError):
         return settings
     for name in names:
         try:
             setattr(settings, name, _READ[name](raw[name]))
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             continue
     return settings
 

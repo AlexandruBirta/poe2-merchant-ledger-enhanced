@@ -1,3 +1,4 @@
+import random
 from dataclasses import replace
 from decimal import Decimal
 
@@ -288,7 +289,7 @@ def test_one_misread_price_makes_no_duplicates(intake, store):
     shown = page(newest_first(40))
     wrong = replace(shown.rows[4], price=Price(Decimal(99), "Chaos Orb"))
     result = intake.add(replace(shown, rows=(*shown.rows[:4], wrong, *shown.rows[5:])), at(5))
-    assert result.status == "ambiguous" and len(store.data.sales) == 11
+    assert result.status == "reached" and len(store.data.sales) == 11
 
 
 def test_short_list(intake, store):
@@ -305,3 +306,137 @@ def test_start_again(intake, store):
     assert all(s.baseline for s in store.data.sales) and len(store.data.sales) == 22
     later = intake.add(page(newest_first(82)), at(3))
     assert (later.status, later.new_count) == ("reached", 2)
+
+
+# One row read differently must never double the list or block the check
+
+
+def misread(shown, n, **change):
+    return replace(shown, rows=(*shown.rows[:n], replace(shown.rows[n], **change), *shown.rows[n + 1 :]))
+
+
+def cut(text, maybe_cut, right):
+    return Row(text, maybe_cut, Price(Decimal(5), "Chaos Orb"), 100, 140, right)
+
+
+WRONG_PRICE = {"price": Price(Decimal(99), "Chaos Orb")}
+
+
+@pytest.mark.parametrize("count,n", [(1, 0), (2, 0), (3, 1), (11, 10)])
+@pytest.mark.parametrize("change", [{"name": "BBB BBB BBC Rong"}, WRONG_PRICE])
+def test_whole_list_with_a_misread_row_adds_nothing(intake, store, count, n, change):
+    sales = newest_first(count)
+    intake.add(page(sales), at(0))
+    change = change if "price" in change else {"name": row(sales[n]).name.replace("R", "P", 1)}
+    for minute in (1, 2):
+        result = intake.add(misread(page(sales), n, **change), at(minute))
+        assert result.status in ("reached", "end") and len(store.data.sales) == count
+
+
+def test_short_list_with_several_misread_rows_adds_nothing(intake, store):
+    wrong = {"name": row(2).name.replace("R", "P", 1)}
+    intake.add(misread(page([3, 2, 1]), 1, **wrong), at(0))
+    shown = misread(misread(page([3, 2, 1]), 0, **WRONG_PRICE), 2, name=row(1).name.replace("R", "P", 1))
+    intake.add(shown, at(1))
+    assert len(store.data.sales) == 3
+
+
+@pytest.mark.parametrize("change", [{"name": "Something Else"}, WRONG_PRICE])
+@pytest.mark.parametrize("n", [8, 9, 10])
+def test_misread_row_among_the_last_known_ones(intake, store, n, change):
+    """Eight new sales and three known ones on the page, one of them misread."""
+    intake.add(page(newest_first(30)), at(0))
+    sales = newest_first(38)
+    intake.add(misread(page(sales), n, **change), at(1))
+    for offset in (5, 8):
+        result = intake.add(page(sales, offset), at(1))
+    assert result.status == "reached" and result.new_count == 8 and numbers(store) == newest_first(38, 20)
+
+
+def test_a_stored_misreading_does_not_block_later_checks(intake, store):
+    sales = newest_first(40)
+    intake.add(misread(page(sales), 4, **WRONG_PRICE), at(0))
+    for high in (40, 42, 44):
+        assert intake.add(page(newest_first(high)), at(high)).status == "reached"
+    assert numbers(store) == newest_first(44, 30)
+
+
+@pytest.mark.parametrize("first,second", [
+    (cut("CHEETAHS GREAVES OF TITANIUM S", True, 1490), cut("CHEETAHS GREAVES OF TITANIUM", False, 1464)),
+    (cut("CHEETAHS GREAVES OF TITANIUM", False, 1464), cut("CHEETAHS GREAVES OF TITANIUM S", True, 1490)),
+])  # fmt: skip
+def test_cut_name_read_shorter_or_longer(intake, store, first, second):
+    sales = newest_first(40)
+    intake.add(page([*sales[:9], first, *sales[9:]]), at(0))
+    result = intake.add(page([50, 49, 48, 47, 46, 45, 44, *sales[:9], second, *sales[9:]], 6), at(1))
+    assert result.status == "not_top"
+    result = intake.add(page([45, 44, *sales[:9], second, *sales[9:]]), at(2))
+    assert result.status == "reached" and result.new_count == 2 and len(store.data.sales) == 13
+
+
+# Short lists, as at the start of a league
+
+A, B, C = 1, 2, 3
+
+
+@pytest.mark.parametrize("known,listed", [
+    ([A], [B, A, A]), ([A], [A, A]), ([A, A], [A, A, A]), ([A], [C, B, A, A]), ([A, B], [A, B, A, B]),
+    ([B, A], [C, A, B, A]),
+])  # fmt: skip
+def test_short_list_is_aligned_at_its_end(intake, store, known, listed):
+    intake.add(page(known), at(0))
+    result = intake.add(page(listed), at(1))
+    assert result.status == "reached" and result.new_count == len(listed) - len(known)
+    assert numbers(store) == listed and [s.baseline for s in store.data.sales] == [False] * result.new_count + [
+        True
+    ] * len(known)
+
+
+@pytest.mark.parametrize("known", [[A], [A, B]])
+def test_equal_new_sales_are_not_taken_for_the_only_known_ones(intake, store, known):
+    intake.add(page(known), at(0))
+    sales = [C, *known, *newest_first(38, 20), *known]
+    for offset in (0, 6, len(sales) - 11):
+        result = intake.add(page(sales, offset), at(1))
+    assert result.status == "reached" and numbers(store) == sales
+    assert [s.baseline for s in store.data.sales].count(True) == len(known)
+
+
+def test_after_a_restart_the_top_must_be_read(store):
+    Intake(store).add(page(newest_first(40)), at(0))
+    result = Intake(store).add(page(newest_first(45), 5), at(1))
+    assert result.status == "not_top" and None not in result.sale_ids
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_any_player_with_misreadings_keeps_the_true_list(tmp_path, seed):
+    """Sells, scrolls and restarts at random. Some rows are misread. Nothing is stored twice or blocked."""
+    chance = random.Random(seed)
+    store, sales, number = Store(tmp_path / "data.json"), newest_first(chance.choice((1, 3, 14, 30))), 40
+    store.save = lambda: None
+    intake = Intake(store)
+
+    def look(offset):
+        shown = page(sales, offset)
+        for n in range(len(shown.rows)):
+            if chance.random() < 0.03:
+                change = chance.choice(({"price": None}, {"name": shown.rows[n].name.replace("R", "P", 1)}))
+                shown = misread(shown, n, **change)
+        return replace(shown, offset=offset * chance.uniform(0.97, 1.03))
+
+    for day in range(12):
+        offset, result = 0, None
+        for _ in range(40):
+            result = intake.add(look(offset), at(day))
+            if result.status in ("reached", "end"):
+                break
+            step = {"more": chance.randint(3, 8), "skipped": -2, "ambiguous": chance.choice((-1, 1))}
+            offset = max(0, min(len(sales) - 11, offset + step.get(result.status, -99)))
+        assert result.status in ("reached", "end")
+        stored = [s.name.replace("P", "R") for s in store.data.sales]
+        assert stored == [row(n).name for n in sales[: len(stored)]]
+        for _ in range(chance.randint(0, 14)):
+            number += 1
+            sales = [number, *sales]
+        if chance.random() < 0.3:
+            intake = Intake(store)

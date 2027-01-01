@@ -57,7 +57,8 @@ class Intake:
         if places and places[0][0] == 0 and places[0][1] < 0 and not page.at_top:
             return IntakeResult(self._ids(page, stretches, places), "not_top", TO_TOP, self._new_count)
         if len(places) == 1 and places[0][1] < 0 and places[0][0] > 0:
-            if _equal(page.rows[:1], stretches[places[0][0] - 1][-1:]):
+            above = stretches[places[0][0] - 1]
+            if any(_maybe(page.rows[:n], above[-n:]) for n in range(1, min(len(above), -places[0][1]) + 1)):
                 return IntakeResult(self._ids(page, stretches, places), "skipped", SKIPPED, self._new_count)
         if page.at_top:
             if self._finished:
@@ -99,6 +100,13 @@ class Intake:
 
     def _place(self, page: HistoryPage, stretch: list[Sale], number: int) -> int | None:
         rows, found, close = page.rows, [], []
+        end = len(stretch) - len(rows)  # the place at which both lists end together
+        whole = page.at_top and page.at_end
+        if page.at_end and end <= 0 and (whole or len(stretch) < OVERLAP):
+            if (_maybe if whole else _nearly)(rows[-end:], stretch):
+                return end
+        if len(stretch) < OVERLAP and (page.at_top or number > 0):
+            return None  # one or two equal rows elsewhere are chance
         needed = min(OVERLAP, len(rows), len(stretch))
         for at in range(needed - len(rows), len(stretch) - needed + 1):
             if page.at_top and number == 0 and at > 0:
@@ -117,8 +125,10 @@ class Intake:
                 raise _Unclear  # equal sales at the top edge: how many were scrolled past is unknown
             return None  # equal sales at the bottom edge: the next page will show where the run ends
         found = sure
-        if not found and close:
-            found = [at for at, pairs in close if all(_similar(r, s) for r, s in pairs)]
+        longest = max((min(len(rows) + min(at, 0), len(stretch) - max(at, 0)) for at in found), default=0)
+        close = [(at, pairs) for at, pairs in close if sum(_same(r, s) for r, s in pairs) > longest]
+        if close:
+            found = [at for at, pairs in close if _is_misread(pairs, page.at_end and at == end)]
             if not found:
                 raise _Unclear
         if len(found) > 1:
@@ -140,13 +150,17 @@ class Intake:
         """Two different rows are enough to join stretches if the rest of the page already fits exactly."""
         rows, end = page.rows, len(page.rows) - 2
         differ = end > 0 and not _same(rows[-1], rows[-2])
-        if not places and page.at_top and stretches and differ and _equal(rows[-2:], stretches[0][:2]):
+        reaches = page.at_end or len(stretches[0]) >= OVERLAP if stretches else False
+        if not places and page.at_top and reaches and differ and _equal(rows[-2:], stretches[0][:2]):
             return [(0, -end)]
         if len(places) != 1:
             return places
         number, at = places[0]
         if number > 0 and at <= -2 and _equal(rows[:2], stretches[number - 1][-2:]) and not _same(rows[0], rows[1]):
             return [(number - 1, len(stretches[number - 1]) - 2), places[0]]
+        for n in range(min(-at, len(stretches[number - 1])) if number > 0 else 0, OVERLAP - 1, -1):
+            if _nearly(rows[:n], stretches[number - 1][-n:]) and not _one_kind(rows[:n]):
+                return [(number - 1, len(stretches[number - 1]) - n), places[0]]
         if (differ or page.at_end) and number + 1 < len(stretches) and 0 < len(stretches[number]) - at <= end:
             if _equal(rows[-2:], stretches[number + 1][:2]):
                 return [places[0], (number + 1, -end)]
@@ -189,10 +203,10 @@ class Intake:
         stretch, joined = stretches[number], len(places) == 2
         last = len(page.rows)
         if not joined and number + 1 < len(stretches):
-            # The last rows may be the first ones of the next stretch. They are left out until the next page tells.
+            # The last rows may be the first ones of the next stretch, perhaps misread. The next page will tell.
             below = stretches[number + 1]
             most = min(len(below), len(page.rows) - max(0, len(stretch) - at), len(page.rows) - 1)
-            last -= next((n for n in range(most, 0, -1) if _equal(page.rows[-n:], below[:n])), 0)
+            last -= next((n for n in range(most, 0, -1) if _maybe(page.rows[-n:], below[:n])), 0)
         above, below = [], []
         known = {sale.id: sale for sale in self.store.data.sales}
         for n in range(len(page.rows)):
@@ -245,6 +259,8 @@ class Intake:
             self._finished = status in ("reached", "end")
             return IntakeResult(ids, status, message, self._new_count)
 
+        if self.started_at is None:
+            return result("not_top", TO_TOP)
         if number > 0:
             return result("skipped", SKIPPED)
         if stretch[-1].gap_below and not stretch[-1].baseline:
@@ -259,7 +275,13 @@ class Intake:
 
 def _same(a: Row | Sale, b: Row | Sale) -> bool:
     """A price that could not be read fits every price."""
-    return canonical(a.name) == canonical(b.name) and (a.price == b.price or a.price is None or b.price is None)
+    return _same_name(a, b) and (a.price == b.price or a.price is None or b.price is None)
+
+
+def _same_name(a: Row | Sale, b: Row | Sale) -> bool:
+    """The end of a name that is cut off is not always read the same."""
+    one, two = canonical(a.name), canonical(b.name)
+    return one == two or ((a.maybe_cut or b.maybe_cut) and (one.startswith(two) or two.startswith(one)))
 
 
 def _one_kind(rows: Iterable[Row]) -> bool:
@@ -271,7 +293,29 @@ def _equal(rows: tuple[Row, ...], sales: list[Sale]) -> bool:
     return len(rows) == len(sales) and all(_same(r, s) for r, s in zip(rows, sales, strict=True))
 
 
-def _similar(row: Row, sale: Sale) -> bool:
-    """Same price, and the name differs at most by a misread letter or two."""
-    a, b = canonical(row.name), canonical(sale.name)
-    return (row.price == sale.price or None in (row.price, sale.price)) and SequenceMatcher(None, a, b).ratio() >= 0.8
+def _similar_name(row: Row, sale: Sale) -> bool:
+    """The names differ at most by a misread letter or two."""
+    return _same_name(row, sale) or SequenceMatcher(None, canonical(row.name), canonical(sale.name)).ratio() >= 0.8
+
+
+def _nearly(rows: tuple[Row, ...], sales: list[Sale]) -> bool:
+    """The same sales, if at most one row was misread."""
+    pairs = list(zip(rows, sales, strict=True))
+    wrong = [(r, s) for r, s in pairs if not _same(r, s)]
+    if len(wrong) != 1:
+        return not wrong
+    proof = len(rows) >= OVERLAP and not _one_kind(r for r, s in pairs if _same(r, s))
+    return proof or _similar_name(*wrong[0])
+
+
+def _maybe(rows: tuple[Row, ...], sales: list[Sale]) -> bool:
+    """Could these be the same sales? Good enough for leaving rows to the next page, not for joining."""
+    return _nearly(rows, sales) or all(_similar_name(r, s) for r, s in zip(rows, sales, strict=True))
+
+
+def _is_misread(pairs: list[tuple[Row, Sale]], ends_together: bool) -> bool:
+    """Is this the right place although some rows differ? One wrong price needs more proof than wrong letters."""
+    wrong = [(r, s) for r, s in pairs if not _same(r, s)]
+    if all(_similar_name(r, s) and (r.price == s.price or None in (r.price, s.price)) for r, s in wrong):
+        return True
+    return len(wrong) == 1 and (ends_together or len(pairs) > 2 * OVERLAP)

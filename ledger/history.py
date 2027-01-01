@@ -25,7 +25,7 @@ LIST = (903, 80, 1523, 1155)
 NAME_X = 1004
 ROW_PITCH = 93.65
 PRICE_BELOW = 40
-CUT_X = 1472
+CUT_X = 1455  # a cut name can end here if its last letter was not read
 SEARCH = (1110, 1162, 1395, 1198)
 BAR_X, BAR_TOP, BAR_BOTTOM = 1548, 88, 1148
 VISIBLE_ROWS = 11.4
@@ -45,7 +45,7 @@ CURRENCY_NAMES = (
     "Mirror of Kalandra",
 )
 
-_AMOUNT = re.compile(r"([0-9IlL|Oo ]+)[xX]")
+_AMOUNT = re.compile(r"(?<![\w.,])([0-9IlL|Oo ]+|[0-9IlL|Oo]{1,3}(?:,[0-9IlL|Oo]{3})+)[xX]")
 
 
 @dataclass(frozen=True)
@@ -86,6 +86,7 @@ def read_history(window: Image.Image) -> HistoryPage:
     at_top, at_end, offset, has_bar = _scrollbar(window)
     rows = tuple(_row(window, lines, y) for y in _row_places(found, has_bar))
     offset = max(0.0, offset + (rows[0].y - FIRST_ROW_Y) / ROW_PITCH)
+    at_top = at_top and (not has_bar or abs(rows[0].y - FIRST_ROW_Y) <= 12)  # in a long list the handle hardly moves
     filtered = not any("SEARCHHERE" in re.sub(r"\W", "", x.text.upper()) for x in read_lines(window.crop(SEARCH)))
     return HistoryPage(rows, filtered, at_top, at_end, offset)
 
@@ -152,7 +153,7 @@ def _currency(text: str) -> str | None:
 
 def _amount(text: str) -> Decimal | None:
     match = _AMOUNT.search(re.sub(r"(?i)f[o0]r:?", "", text))
-    digits = canonical(match.group(1)) if match else ""
+    digits = canonical(match.group(1).replace(",", "")) if match else ""
     return Decimal(digits) if digits.isdigit() and int(digits) > 0 else None
 
 
@@ -167,6 +168,23 @@ def _scrollbar(window: Image.Image) -> tuple[bool, bool, float, bool]:
     total = VISIBLE_ROWS * track / handle
     offset = max(0, first - BAR_MARGIN) / travel * (total - VISIBLE_ROWS) if travel > 0 else 0.0
     return first <= 6, track - 1 - last <= 6, offset, True
+
+
+def scroll_handles(window: Image.Image) -> list[tuple[int, int]]:
+    """Top and height of everything bright on the scrollbar. Behind a popup the handle is darker."""
+    column = np.asarray(window.crop((BAR_X, BAR_TOP, BAR_X + 1, BAR_BOTTOM)), dtype=int).sum(axis=2)[:, 0]
+    bright = np.flatnonzero(column > 60)
+    parts = np.split(bright, np.flatnonzero(np.diff(bright) > 3) + 1)
+    return [(int(p[0]), int(p[-1] - p[0]) + 1) for p in parts if len(p) > 20]
+
+
+def was_scrolled(before: list[tuple[int, int]], window: Image.Image) -> bool:
+    """Is the handle somewhere else? If a popup hides it, nothing can be said."""
+    if not before:
+        return False
+    top, height = max(before, key=lambda part: part[1])
+    now = [at for at, size in scroll_handles(window) if abs(size - height) <= 6]
+    return bool(now) and all(abs(at - top) > 3 for at in now)
 
 
 def read_popup(window: Image.Image, name: str, maybe_cut: bool, row_y: int) -> Popup | None:

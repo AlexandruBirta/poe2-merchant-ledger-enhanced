@@ -88,6 +88,14 @@ class App:
         self.tray.show()
         self._game_timer.start()
         self.open_window()
+        if self.store.damaged:
+            QMessageBox.warning(
+                self.window,
+                APP_NAME,
+                "The data file could not be read, so an older copy is used. The last changes may be missing: press "
+                f"{self.settings.keys['check']} in your merchant tabs and in Sales History.\n\n"
+                f"The unreadable file was kept:\n{self.store.damaged}",
+            )
         log.info("started")
 
     def open_window(self) -> None:
@@ -168,6 +176,11 @@ def main(folder: Path | None = None) -> int:
         app = App(folder, lock=lock)
     except StoreError as error:
         QMessageBox.critical(None, APP_NAME, f"{error}\n\nNothing was changed. Rename both files to start empty.")
+        return 1
+    except Exception as error:
+        QMessageBox.critical(
+            None, APP_NAME, f"The app could not start ({type(error).__name__}).\n\nData folder: {folder}"
+        )
         return 1
     sys.excepthook = lambda _kind, error, _trace: app.controller.failed(error)
     app.start()

@@ -14,7 +14,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from ledger import ocr, screens, tabs
 from ledger.flow import Flow, View
-from ledger.history import Row, read_history, read_popup
+from ledger.history import Row, read_history, read_popup, scroll_handles, was_scrolled
 from ledger.intake import Intake
 from ledger.items import ItemTextError, parse_item
 from ledger.layout import (
@@ -44,6 +44,7 @@ READ = {"record_tab": "current", "record_all": "all", "check": None}
 REPEATED = timedelta(milliseconds=150)  # several notices of one Ctrl+C
 SAME_COPY = timedelta(milliseconds=300)
 STEADY = timedelta(milliseconds=100)
+LONGEST_TEXT = 20_000  # no item has more letters
 MOUSE_MS, GAME_MS = 20, 250
 STRIP = Rect(57, 172, 737, 41)
 ARROWS = (Rect(20, 172, 37, 41), Rect(794, 172, 82, 41))
@@ -95,6 +96,7 @@ class Controller(QObject):
         self._last_game: GameWindow | None = None
         self._layout: Layout | None = None
         self._rows: list[tuple[Row, int | None]] = []
+        self._handles: list[tuple[int, int]] = []  # the scrollbar when the rows were read
         self._progress = (0, 0, 0)
         self._bars_hidden = False
         self._last_notice: datetime | None = None
@@ -103,6 +105,7 @@ class Controller(QObject):
         prices.moved.connect(self._prices_moved)
         self.mouse_timer = QTimer(self, interval=MOUSE_MS)
         self.mouse_timer.timeout.connect(self.mouse_tick)
+        self._say_how_to_go_on()
 
     # What the user does
 
@@ -242,7 +245,9 @@ class Controller(QObject):
             return
         self._check_monitors()
         self.prices.refresh()
-        self.prices.open_at(self.settings.prices_place or self._default_prices())
+        place = self.settings.prices_place
+        on_screen = place and any(_inside(screen, place.x, place.y) for screen, _ in self._screens()[0])
+        self.prices.open_at(place if on_screen else self._default_prices())
 
     def _default_prices(self) -> Rect:
         game = self._find_game()
@@ -256,12 +261,15 @@ class Controller(QObject):
         self._on = not self._on
         if self._on:
             self._place_bar()
-            action = next((a for a, mode in READ.items() if mode and mode == self.flow.mode), None)
-            self._say(f"Press {self.settings.keys[action]} to go on recording" if action else "")
+            self._say_how_to_go_on()
         else:
             self._forget_picture()
             self.bar.hide()
             self.prices.close_list()
+
+    def _say_how_to_go_on(self) -> None:
+        action = next((a for a, mode in READ.items() if mode and mode == self.flow.mode), None)
+        self._say(f"Press {self.settings.keys[action]} to go on recording" if action else "")
 
     # Reading the screen
 
@@ -324,6 +332,9 @@ class Controller(QObject):
         popup = read_popup(reference, hit[0].name, hit[0].maybe_cut, hit[0].y) if sale else None
         if popup is None:
             return False
+        if was_scrolled(self._handles, reference):
+            self._say(f"The list was scrolled. Press {self.settings.keys['check']} with the mouse off the list first")
+            return True
         data = self.store.data
         result = match_popup(sale, popup, data.items, data.sales)
         apply(self.store, {sale.id: result})
@@ -350,6 +361,7 @@ class Controller(QObject):
         if result.status in ("reached", "end") and self.intake.started_at:
             finish_check(self.store, self.intake.started_at, result.status == "reached")
         self._rows = list(zip(page.rows, result.sale_ids, strict=True))
+        self._handles = scroll_handles(reference)
         self._show_labels(game, layout)
         return result.message
 
@@ -403,7 +415,7 @@ class Controller(QObject):
 
     def _use_copy(self, text: str) -> None:
         now = self._clock()
-        if "Item Class:" not in text:
+        if "Item Class:" not in text or len(text) > LONGEST_TEXT:
             self._note_copy("not recorded: the copied text was not an item")
             return
         try:

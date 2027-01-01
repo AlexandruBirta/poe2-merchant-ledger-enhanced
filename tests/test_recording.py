@@ -310,10 +310,21 @@ def test_sold_item_place_turns_red(store, rec):
 def test_moved_item_is_not_kept_twice(store, rec, gap_seen_first):
     full(store)
     record(rec, "Guild 3", (cell(0), A))
+    steps = [lambda: rec.press(reading("Guild 3"), at(20)), lambda: record(rec, "Guild 1", (cell(4), A), minute=10)]
+    for step in steps if gap_seen_first else reversed(steps):
+        step()
+    assert states(store) == [(A.name, "Guild 1", "present")]
+
+
+@pytest.mark.parametrize("gap_seen_first", [True, False])
+def test_moved_or_equal_item_in_the_other_group_stays_open(store, rec, gap_seen_first):
+    """Nobody can tell a move from a sale and an equal item, so both stay candidates until the next full check."""
+    full(store)
+    record(rec, "Guild 3", (cell(0), A))
     steps = [lambda: rec.press(reading("Guild 3"), at(20)), lambda: record(rec, "Solo 1", (cell(4), A), minute=10)]
     for step in steps if gap_seen_first else reversed(steps):
         step()
-    assert states(store) == [(A.name, "Solo 1", "present")]
+    assert states(store) == [(A.name, "Guild 3", "gone"), (A.name, "Solo 1", "present")]
 
 
 def test_equal_items_without_stats_are_not_taken_for_moved(store, rec, ee2_items):
@@ -371,3 +382,11 @@ def test_dimmed_picture_does_not_start_a_round(store, rec):
     with pytest.raises(ReadError):
         Flow(rec, store).record("current", reading("Solo 7", *(dimmed(c, 0.5) for c in cells)), at(5))
     assert store.data.round is None
+
+
+def test_two_dimmed_items_are_noticed(store, rec):
+    cells = [cell(n, shade=60 + 25 * n) for n in range(6)]
+    record(rec, "Solo 7", *((c, item(f"Glyph Scar{c.col} Sapphire")) for c in cells))
+    with pytest.raises(ReadError, match="Highlight Items"):
+        rec.press(reading("Solo 7", *(dimmed(c, 0.4) if c.col < 2 else c for c in cells)), at(5))
+    assert all(i.state == "present" for i in store.data.items)

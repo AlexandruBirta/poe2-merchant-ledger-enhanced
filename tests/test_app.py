@@ -18,7 +18,7 @@ from ledger.overlay import Overlay
 from ledger.prices import price_list, sums
 from ledger.recording import Recorder
 from ledger.settings import Settings
-from ledger.store import Store, StoredItem, Tab
+from ledger.store import Round, Store, StoredItem, Tab
 from ledger.win import GameWindow
 
 GAME = GameWindow(0, 0, 2560, 1440)
@@ -514,6 +514,35 @@ def test_hover_uses_row_under_mouse(w, history, img_c):
     assert len(w.overlay.labels) == 11
 
 
+@pytest.mark.parametrize("rows,settled", [(0, True), (1, False), (4, False)])
+def test_hover_after_scrolling_settles_nothing(w, history, img_c, rows, settled):
+    """Another sale of the same name could be at this place now."""
+    name = "Chernobog's Pillar Blacksteel Tower Shield"
+    stored(w, "Guild 3", name, "4 chaos", stat=SHIELD_STATS), stored(w, "Solo 5", name, "4 chaos", stat="9% Life")
+    w.key("check", history)
+    row = next(x.row for x in w.overlay.labels if "CHERNOBOG" in x.row.name.upper())
+    w.mouse = (1200, row.y + 10)
+    screen = with_popup(history, img_c)
+    handle = history.crop((1540, 88, 1556, 200))
+    screen.paste(history.crop((1540, 210, 1556, 400)), (1540, 88))
+    screen.paste(handle, (1540, 88 + 10 * rows))
+    w.key("check", screen)
+    sale = next(s for s in w.store.data.sales if "CHERNOBOG" in s.name.upper())
+    assert sale.confirmed == settled
+    assert settled or "scrolled" in w.message
+
+
+def test_hover_works_when_the_popup_darkens_the_scrollbar(w, history, img_c):
+    name = "Chernobog's Pillar Blacksteel Tower Shield"
+    stored(w, "Guild 3", name, "4 chaos", stat=SHIELD_STATS), stored(w, "Solo 5", name, "4 chaos", stat="9% Life")
+    w.key("check", history)
+    w.mouse = (1200, next(x.row.y for x in w.overlay.labels if "CHERNOBOG" in x.row.name.upper()) + 10)
+    screen = with_popup(history, img_c)
+    screen.paste(history.crop((1540, 88, 1556, 400)).point(lambda v: v * 0.3), (1540, 88))
+    w.key("check", screen)
+    assert next(s for s in w.store.data.sales if "CHERNOBOG" in s.name.upper()).confirmed
+
+
 def test_hover_without_list_reading(w, history, img_c):
     w.mouse = (1200, 960)
     w.key("check", with_popup(history, img_c))
@@ -652,3 +681,30 @@ def test_a_restless_player_never_causes_an_extra_reading(w, both, merchant, hist
         assert w.captures <= presses and len(reads) <= copies
         assert w.c.health.problem is None
     assert Store(w.store.path).data.items == w.store.data.items
+
+
+def test_unfinished_recording_is_shown_after_a_restart(app, tmp_path):
+    first = World(tmp_path / "data.json")
+    first.store.data.round = Round("all", at(0))
+    first.store.save()
+    second = World(tmp_path / "data.json")
+    assert second.message == "Press F10 to go on recording"
+    assert second.bar.buttons["record_all"].property("state") == "running"
+
+
+def test_endless_copied_text_is_ignored(w, merchant):
+    w.key("record_tab", merchant)
+    w.copy("Item Class: Jewels\n" + "(a)" * 100_000, (0, 0))
+    assert "not an item" in w.c.health.last_copy
+
+
+def test_price_list_saved_off_all_screens_opens_at_its_default(w):
+    w.settings.prices_place = Rect(90000, 90000, 500, 500)
+    w.key("prices")
+    assert w.prices.rect_now == w.c._default_prices()
+
+
+def test_running_recording_says_how_to_stop_it(w, merchant):
+    w.key("record_all", merchant)
+    w.key("check")
+    assert "Click Record all to stop" in w.message

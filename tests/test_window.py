@@ -614,3 +614,26 @@ def test_damaged_data_names_both_files(app, tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "critical", lambda *a: shown.append(a[2]))
     assert main(tmp_path) == 1
     assert "data.json.bak" in shown[0]
+
+
+def test_use_of_the_older_copy_is_told(program, tmp_path, monkeypatch):
+    shown = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: shown.append(a[2]))
+    fill(store := Store(tmp_path / "data.json"))
+    store.save()
+    store.save()
+    (tmp_path / "data.json").write_text("{", "utf-8")
+    program(filled=False).start()
+    assert len(shown) == 1 and "data-damaged.json" in shown[0]
+
+
+def test_any_error_at_the_start_is_shown(app, tmp_path, monkeypatch):
+    def broken(*_, **__):
+        raise RuntimeError("Glyph Scar")
+
+    shown = []
+    monkeypatch.setattr("ledger.__main__.App", broken)
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: shown.append(a[2]))
+    assert main(tmp_path) == 1
+    assert "RuntimeError" in shown[0]
+    assert QLockFile(str(tmp_path / "lock")).tryLock(0)

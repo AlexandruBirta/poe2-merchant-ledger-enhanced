@@ -200,6 +200,25 @@ def test_removed_tab_is_forgotten(flow, store):
     flow.record("all", tab("Solo 2", ONE, TWO), at(3))
     sold.state = "sold"
     flow.skip("Solo 2")
-    assert [i.state for i in store.data.items] == ["sold"]
+    assert [i.state for i in store.data.items] == ["sold"]  # the other one was never copied
     assert next(t for t in store.data.tabs if t.name == "Solo 2").skipped
     assert not flow.recorder.active
+
+
+def test_items_of_a_removed_tab_may_have_been_sold(flow, store):
+    """One of them can have sold before the tab was renamed or removed."""
+    finish(flow, "Solo 2", 0)
+    finish(flow, "Guild 1", 1)
+    others = [i for i in store.data.items if i.tab_name == "Guild 1"]
+    flow.skip("Solo 2")
+    left = [i for i in store.data.items if i.tab_name == "Solo 2"]
+    assert left and all(i.state == "gone" and i.gone_at for i in left)
+    assert others and all(i.state == "present" for i in others)
+
+
+def test_renamed_tab_recorded_first_keeps_no_copies(flow, store):
+    finish(flow, "Solo 2", 0)
+    finish(flow, "Solo 3", 5)
+    count = len([i for i in store.data.items if i.tab_name == "Solo 3"])
+    flow.skip("Solo 2")
+    assert [i.tab_name for i in store.data.items if i.item and i.state == "present"] == ["Solo 3"] * count

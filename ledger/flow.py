@@ -61,7 +61,9 @@ class Flow:
         if self.mode:
             if not self.recorder.is_on(reading.name):
                 self.leave_grid()
-            return replace(self._view, message=f"A recording is running. Press {self._key_of(ACTION[self.mode])}")
+            button = {"current": "Record tab", "all": "Record all"}[self.mode]
+            key = self._key_of(ACTION[self.mode])
+            return replace(self._view, message=f"A recording is running. Press {key}. Click {button} to stop")
         self._strip = reading.strip
         return self._show(self.recorder.press(reading, now))
 
@@ -85,7 +87,7 @@ class Flow:
         return self._view
 
     def skip(self, name: str) -> None:
-        """This tab does not exist, or no longer. Its items cannot sell from there; what was sold is kept."""
+        """This tab does not exist, or no longer."""
         tab = self._tab(name)
         if tab is None:
             tab = Tab(self.store.next_id(), name, name.split()[0].upper(), None, False, True)
@@ -93,8 +95,7 @@ class Flow:
         tab.skipped = True
         if self.recorder.is_on(name):
             self.leave_grid()
-        kept = [i for i in self.store.data.items if i.tab_id != tab.id or i.state != "present"]
-        self.store.data.items[:] = kept
+        self.recorder.remove_tab(tab)
         if self.mode == "all" and not self._left():
             self.store.data.round = None
         self.store.save()

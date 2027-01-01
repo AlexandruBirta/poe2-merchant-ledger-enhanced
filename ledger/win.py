@@ -16,7 +16,7 @@ GAME_TITLE = "Path of Exile 2"
 WM_HOTKEY = 0x0312
 MOD_NOREPEAT = 0x4000
 _MODIFIERS = {"ALT": 1, "CTRL": 2, "SHIFT": 4}
-_GAME_COMBINATIONS = {"Ctrl+A", "Ctrl+C", "Ctrl+F", "Ctrl+V", "Ctrl+X", "Ctrl+Z"}
+_TAKEN = {"CTRL+A", "CTRL+C", "CTRL+ALT+C", "CTRL+F", "CTRL+V", "CTRL+X", "CTRL+Z", "ALT+F4"}
 
 _user32 = ctypes.WinDLL("user32")
 _dwmapi = ctypes.WinDLL("dwmapi")
@@ -86,7 +86,7 @@ def parse_keys(text: str) -> tuple[int, int]:
     """Modifiers and key code of a text such as F7 or Ctrl+Shift+K."""
     *modifiers, key = [part.strip() for part in text.split("+")]
     flags = [_MODIFIERS.get(m.upper()) for m in modifiers]
-    if None in flags or text in _GAME_COMBINATIONS:
+    if None in flags or text.upper().replace(" ", "") in _TAKEN:
         raise ValueError(f"{text} cannot be used")
     if key[:1].upper() == "F" and key[1:].isdigit() and 1 <= int(key[1:]) <= 24:
         return sum(flags), 0x6F + int(key[1:])

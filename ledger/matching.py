@@ -37,12 +37,13 @@ def match_popup(sale: Sale, popup: Popup, items: list[StoredItem], sales: list[S
         i
         for i in items
         if i.item
-        and i.state in ("present", "gone", "sold")
+        and i.state in ("present", "gone", "sold", "not_sold")
         and i.id not in proven
         and i.recorded_at <= sale.first_seen
         and canonical(i.item.name) == canonical(popup.name)
         and stats_agree(i.item.stats, popup)
     ]
+    agree = [i for i in agree if i.state != "not_sold"] or agree  # put aside, perhaps because of a misread popup
     agree = [i for i in agree if i.item.price == sale.price] or agree
     if not agree:
         return Result(UNKNOWN, None, None, "No recorded item has these stats", final=True)

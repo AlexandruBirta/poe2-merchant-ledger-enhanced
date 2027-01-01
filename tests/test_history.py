@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from ledger.history import PanelNotOpen, ReadError, read_history
+from ledger.history import PanelNotOpen, ReadError, _amount, read_history
 from ledger.items import Price, canonical
 
 NAMES_A = ["Cremating Amethyst Ring of the Bear", "Flaring Amethyst Ring of the Tempest", "Ventor's Gamble Gold Ring",
@@ -52,7 +52,10 @@ def test_short_list_without_scrollbar(img_a):
 
 
 def test_cut_names(img_a, img_b):
-    assert [n for n, r in enumerate(read_history(img_a).rows, 1) if r.maybe_cut] == [10]
+    assert [n for n, r in enumerate(read_history(img_a).rows, 1) if r.maybe_cut] == [
+        8,
+        10,
+    ]  # the 8th ends where names are cut
     assert [n for n, r in enumerate(read_history(img_b).rows, 1) if r.maybe_cut] == [5, 7]
 
 
@@ -119,3 +122,18 @@ def test_rare_currency_is_read(img_a, name, font):
     draw.text((1077, row.price_y - 5), name.upper(), font=letters, fill=(200, 200, 200))
     price = next(r for r in read_history(img_a).rows if r.name == row.name).price
     assert price == Price(Decimal(10), name)
+
+
+@pytest.mark.parametrize("text,amount", [
+    ("10x", 10), ("For: 5x", 5), ("1Ox", 10), ("1 0x", 10), ("1,250x", 1250), ("12,345x", 12345),
+    ("2.5x", None), ("1S5x", None), ("1,25x", None), ("0x", None), ("x", None),
+])  # fmt: skip
+def test_amount_is_read_whole_or_not_at_all(text, amount):
+    assert _amount(text) == amount
+
+
+def test_nearly_at_the_top_is_not_the_top(img_a):
+    """The handle has hardly moved, but the newest row is already half out of view."""
+    assert read_history(img_a).at_top
+    scroll(img_a, 27)
+    assert not read_history(img_a).at_top

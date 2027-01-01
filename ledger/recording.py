@@ -44,7 +44,7 @@ class Recorder:
         old = {(i.col, i.row, i.w, i.h): i.icon for i in self.store.data.items if self._is_here(i, reading.name)}
         pairs = [(old[key], i.icon) for i in reading.items if (key := (i.col, i.row, i.w, i.h)) in old]
         other = sum(icon_difference(a, b) > SAME_ICON and only_light_differs(a, b) for a, b in pairs)
-        if other and other >= min(3, len(pairs)):
+        if other and other >= min(2, len(pairs)):
             raise ReadError("The items look darker or brighter than before. Clear Highlight Items")
 
     def _is_here(self, stored: StoredItem, tab_name: str) -> bool:
@@ -129,6 +129,14 @@ class Recorder:
             if (seen.col, seen.row) not in places:
                 self._add(tab, seen, None, now)
         return gone, nameless
+
+    def remove_tab(self, tab: Tab) -> None:
+        """Its items may have sold before the tab was removed, so they stay candidates until the next full check."""
+        for stored in [i for i in self.store.data.items if i.tab_id == tab.id and i.state == "present"]:
+            if stored.item is None:
+                self.store.data.items.remove(stored)
+            else:
+                self._leave(stored, stored.last_seen)
 
     def _leave(self, stored: StoredItem, now: datetime) -> bool:
         """The item is no longer here: assumed sold, unless it was already recorded in its new place."""
@@ -226,8 +234,12 @@ def price_text(item: Item) -> str:
 
 
 def _moved(old: StoredItem, new: StoredItem) -> bool:
-    """Equal stats prove it is the same item. Items without stats are often equal by chance."""
-    return bool(old.item and new.item and old.item.stats) and same_item(old.item, new.item)
+    """Equal stats: it is the same item. Items without stats are often equal by chance.
+
+    Between solo and guild tabs a wrong guess would matter most, so both stay candidates there.
+    """
+    alike = bool(old.item and new.item and old.item.stats) and same_item(old.item, new.item)
+    return alike and old.group == new.group
 
 
 def _places(items: list[StoredItem]) -> tuple[GridItem, ...]:

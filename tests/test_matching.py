@@ -389,3 +389,24 @@ def test_item_sold_by_an_undecided_hover_is_not_marked_unsold(w, other):
     second.state, second.gone_at = "gone", at(11)
     finish_check(w.store, at(20), True)
     assert second.state == "gone" and first.state == "present"
+
+
+def test_second_hover_finds_an_item_marked_as_not_sold(w):
+    """The first popup was misread, and then a complete check put the item aside."""
+    right = w.item("G1", state="gone", minute=5)
+    w.item("S5", stat="40% increased Life")
+    sale = w.sale()
+    assert w.hover(sale, "7% increased Life").label == "UNKNOWN"
+    right.state = "not_sold"
+    assert w.hover(sale).label == "Guild 1" and right.state == "sold"
+
+
+def test_second_hover_prefers_an_item_that_is_not_put_aside(w):
+    aside, here = w.item("G1", state="not_sold", minute=5), w.item("S5")
+    assert w.hover(w.sale()).label == "Solo 5" and (aside.state, here.state) == ("not_sold", "sold")
+
+
+def test_cut_name_read_without_its_dots(w, labels):
+    w.item("G1", name="Cheetahs Greaves of Titanium Skin")
+    w.sale(name="Cheetahs Greaves of Titanium", cut=True)
+    labels("Guild 1")

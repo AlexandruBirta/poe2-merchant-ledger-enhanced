@@ -93,3 +93,10 @@ def test_bad_values_fall_back_to_defaults(tmp_path, field, value):
     path.write_text(json.dumps(json.loads(path.read_text("utf-8")) | {field: value}), "utf-8")
     loaded = load(path)
     assert getattr(loaded, field) == getattr(Settings(), field) and loaded.grid_lines is False
+
+
+@pytest.mark.parametrize("text", ['{"bar_width": Infinity}', '{"bar_position": [Infinity, 1]}', "[" * 200_000])
+def test_extreme_file_gives_defaults(tmp_path, text):
+    path = tmp_path / "settings.json"
+    path.write_text(text, "utf-8")
+    assert load(path) == Settings()
