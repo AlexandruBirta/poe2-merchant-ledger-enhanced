@@ -1,0 +1,58 @@
+# Decisions made while building iteration 1
+
+Where the app differs from the plan, why, and what it costs if the decision is wrong. Later lines replace earlier ones.
+
+- Setup: repo folder is poe2-merchant-ledger-enhanced, app name "PoE2 Merchant Ledger Enhanced", data folder %LOCALAPPDATA%\PoE2MerchantLedgerEnhanced — user's latest request renames the app — cost if wrong: rename
+- Setup: repo-local git identity "PoE2 Merchant Ledger Enhanced <noreply@localhost>" — none was configured and the repo will be published — cost: user sets own identity later
+- Task 1: PySide6-Essentials instead of PySide6 — same library without web browser, PDF and network-heavy add-ons, smaller install — cost if wrong: one word in requirements.in
+- Task 1: pytest-xdist and pytest-timeout added as dev tools — faster test runs, no hangs — none
+- Task 1: the user's original plan file is not committed — it stays in the workspace root unchanged — none
+- Task 2: names, labels and amounts are read from separate crops, amounts up to six times with all findings equal — one pass lost 2 of 22 amounts on the screenshots — cost: 0.3 s per read
+- Task 2: cut-name limit is x 1472 (plan 1465) — measured: a full name ends at 1470, cut ones from 1482 — cost if wrong: a full name is treated as a beginning, still matched by it
+- Task 2: PanelNotOpen(ReadError) and Line.words added — the controller must tell "closed" from "unreadable" — none
+- Task 3: stats_agree also accepts equal kinds of stats added up (12% + 18% shown as 30%) — from general PoE knowledge, not seen in a screenshot — cost if wrong: none, the separate form is tried first
+- Task 2: rows are found by fixed spacing from any SOLD:/FOR: label instead of needing both — one label was unreadable at some scroll positions — cost: none, hidden rows still refused
+- Task 4: empty-slot limit 1.5 (plan 7) and coloured background needed for items — flat black differs by only 5.9, so a dark popup would have counted as empty slots and faked sales — cost if wrong: refused reading with a message
+- Task 4: item border = line brighter than its direct neighbours on 92% of its length (plan: 3 px neighbours, 85%) — measured 0.95+ against 0.77-; the planned rule joined two rings into one item — cost if wrong: an item is split or joined, visible as wrong red outline
+- Task 4: missing merchant message is "Open a merchant tab first" and PanelNotOpen — one wording — none
+- Task 6: Tab.recorded_at and StoredItem.new_here added — needed to know when sold marks end, when a tab is complete, and that one item cancels one move — none
+- Task 6: items without stats (gems, unidentified) are never taken for moved — equal by chance; otherwise a real sale would vanish — cost: moving one shows "sold?" until marked Not sold
+- Task 6: correcting a copy made since the last key press replaces it without an assumed sale — none
+- Task 8: equal sales in a row are placed by the scrollbar only near the top (error grows with depth), otherwise "ambiguous" — measured bar precision about 4% — cost: a message instead of a label
+- Task 8: the first check has status "end", message "Starting point set" — nothing older is known, so it must not turn assumed sales into not sold — none
+- Task 8: two equal rows join two parts of the list when the rest of the page already fits — 10,000 random lists gave duplicates without this and none with it — cost if wrong: an old gap closes too early
+- Task 8: a page that fits except for one misread row adds nothing twice: similar name accepted, otherwise "ambiguous"
+- Task 9: an item freed from a wrong pairing returns to "present" if its place is not taken (plan: "gone") — it never went missing, otherwise a false assumed sale appears — none, the next look at the tab decides
+- Task 9: a hover that disproves a label makes UNKNOWN final until the next hover — otherwise the next F7 would bring the wrong label back
+- Task 9: among items with equal stats the one with the sale's price wins — cost: wrong tab only if equal items were repriced after recording
+- Task 10: Sales History alone at an uncalibrated size uses the expected layout — calibration needs the merchant grid — cost: a read error message at unusual sizes
+- Task 10: unclear-border check only for other window sizes, band 0.80-0.95 — native borders are measured; narrow items legitimately reach 0.9
+- Task 11: pictures are taken with Pillow's ImageGrab (plan: QScreen.grabWindow) — real pixels on every monitor without conversion; tried on the desktop — none
+- Task 11: Step 6 (user check in the game) is not done; the user asked for the whole app in one go, so tasks 12-15 continue and the check tool is handed over — cost if wrong: readers need adjustment after the first live run
+- Task 12: the bar has two lines, buttons and message (spec: one row) — long messages did not fit beside full button names; still inside the free strip — cost: 64 instead of about 44 px high; in the default place it grows to 112%
+- Task 12: messages are shown only in the bar, Overlay.show_message dropped; Overlay.show_labels takes Label objects; ledger/screens.py added for display scaling — spec 3.6 says messages are inside the bar
+- Task 13: hover only works while the labels of the last F7 are on the screen (label time, 15 s, renewed by each hover) — without them the list may have been scrolled, and a wrong label is worse than one more F7 — cost: an extra F7 press
+- Task 13: read_popup gets the row's position and reads the popup a second time on its own — at some popup places the header was lost or taken for a list row
+- Task 13: PricesWindow interface is open_at, close_list, refresh, set_away, is_open, rect_on_screen, moved — close()/rect are taken names of QWidget
+- Task 14: the data folder is %LOCALAPPDATA%\PoE2MerchantLedgerEnhanced (plan: PoE2MerchantLedger) — the user renamed the app
+- Task 14: calibration is measured again after each start instead of saved per window size; hand-set corners last until the app is closed — automatic, no stale values — cost: corners set by hand must be set again after a restart
+- Task 14: the group filter of the price list is part of the tab filter (All tabs, Solo, Guild, Solo 1 ...) — one box less
+- Task 14: the main window opens at every start, not only the first — with only a tray icon a start looks like nothing happened
+- Task 15: install.bat added (plan: only start.bat) — the user asked for an easy installation
+- Task 15: only known currency names count as a price, others are refused — a live test stored the misread "Aoc N" as a currency — cost: a list page with a sale in an unlisted currency is refused until that row is scrolled out of view
+- Task 15: Pillow 13.0.0 stays although pip-audit reports CVE-2026-137940 — it needs ImageMath with a crafted TIFF file, the app uses neither; no fixed version exists — cost: pip-audit is not clean
+- Task 15: steps 3 and 4 (first recording and two weeks of trial in the game) are left to the user
+- Final: a price that cannot be read is stored as "no price" and its sale shows HOVER (replaces the Task 15 ruling that refused the page) — one such sale blocked the whole check — cost: that sale needs a hover
+- Final: two different equal rows still join a new page to known sales (replaces the Task 8 ruling for two equal rows) — otherwise a user who keeps 3 rows visible is told to scroll up — cost: about 1 in 9,000 random lists ends a check too early
+- Final: F8 on a finished tab during Record all repeats that tab and leaves the round running — the whole round ended before — cost: to leave Record all, click its button
+
+## Known small problems
+
+- calibration corners that are equal, crossed or far too close cause an error or a long freeze
+- if data.json and data.json.bak are both damaged, the message names only the first
+- the price list goes back to sorting by tab after each update
+- tray "Recorded prices" needs two clicks if the list was open and hidden with the game
+- changing a look setting can undo a bar size set with the mouse while the window was open
+- Ctrl+C right after "Calibrate again" shows an error instead of a hint
+- the full text of a shortened bar message has no tooltip
+- two starts within a moment could both run
