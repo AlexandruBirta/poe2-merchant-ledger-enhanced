@@ -29,6 +29,8 @@ CUT_X = 1472
 SEARCH = (1110, 1162, 1395, 1198)
 BAR_X, BAR_TOP, BAR_BOTTOM = 1548, 88, 1148
 VISIBLE_ROWS = 11.4
+BAR_MARGIN = 4  # the handle never touches the ends of its track
+FIRST_ROW_Y = 103  # when scrolled to the top
 
 _AMOUNT = re.compile(r"([0-9IlL|Oo ]+)[xX]")
 
@@ -70,6 +72,7 @@ def read_history(window: Image.Image) -> HistoryPage:
     lines = [_moved(line, NAME_X - 6, top) for line in read_lines(window.crop((NAME_X - 6, top, right, bottom)))]
     at_top, at_end, offset, has_bar = _scrollbar(window)
     rows = tuple(_row(window, lines, y) for y in _row_places(found, has_bar))
+    offset = max(0.0, offset + (rows[0].y - FIRST_ROW_Y) / ROW_PITCH)
     filtered = not any("SEARCHHERE" in re.sub(r"\W", "", x.text.upper()) for x in read_lines(window.crop(SEARCH)))
     return HistoryPage(rows, filtered, at_top, at_end, offset)
 
@@ -130,10 +133,10 @@ def _scrollbar(window: Image.Image) -> tuple[bool, bool, float, bool]:
     if not len(bright):
         return True, True, 0.0, False
     first, last, track = int(bright[0]), int(bright[-1]), BAR_BOTTOM - BAR_TOP
-    handle = last - first + 1
-    free = track - handle
+    handle = last - first + 1 + BAR_MARGIN
+    travel = track - handle - BAR_MARGIN
     total = VISIBLE_ROWS * track / handle
-    offset = first / free * (total - VISIBLE_ROWS) if free > 0 else 0.0
+    offset = max(0, first - BAR_MARGIN) / travel * (total - VISIBLE_ROWS) if travel > 0 else 0.0
     return first <= 6, track - 1 - last <= 6, offset, True
 
 
