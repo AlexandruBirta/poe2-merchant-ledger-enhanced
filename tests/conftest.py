@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 
 REFERENCE = Path(__file__).parent.parent / "docs" / "reference"
 
@@ -60,3 +61,14 @@ def text_t():
 def ee2_items():
     source = (REFERENCE / "exiled-exchange-2-item-samples.ts").read_text(encoding="utf-8")
     return [t.strip() for t in re.findall(r"`([^`]*)`", source) if "Item Class:" in t]
+
+
+@pytest.fixture(scope="session")
+def app():
+    from PySide6.QtWidgets import QApplication
+
+    from ledger.theme import apply_dark
+
+    instance = QApplication.instance() or QApplication([])
+    apply_dark(instance)
+    return instance

@@ -50,7 +50,7 @@ GRID_AREA = Rect(23, 216, 840, 840)
 HISTORY_AREA = Rect(903, 80, 660, 1130)
 BAR_AREA = Rect(60, 1064, 805, 72)
 PRICES_AREA = Rect(890, 130, 680, 1020)
-BAR_HEIGHT = 44
+BAR_HEIGHT = 64
 
 
 def expected_layout(width: int, height: int) -> Layout:

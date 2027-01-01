@@ -1,0 +1,95 @@
+import json
+
+import pytest
+
+from ledger.layout import Rect
+from ledger.settings import KeyInUse, Look, Settings, load, monitor_key
+
+MAIN, LEFT, RIGHT = Rect(0, 0, 2560, 1440), Rect(-1440, 0, 1440, 2560), Rect(2560, 0, 2560, 1440)
+SETUP = [(MAIN, 1.0), (LEFT, 1.0), (RIGHT, 1.0)]
+
+
+def test_defaults():
+    s = Settings()
+    assert s.keys == {"check": "F7", "record_tab": "F8", "record_all": "F10", "prices": "F11", "overlay": "F3"}
+    assert s.red == Look("both", "#E03131", 35, 3, False) and s.green == Look("both", "#40C057", 35, 3, True)
+    assert (s.grid_lines, s.label_seconds, s.bar_scale, s.bar_position, s.prices_place) == (True, 15, 100, None, None)
+
+
+def test_round_trip(tmp_path):
+    s = Settings()
+    s.red = Look("border", "#0000FF", 10, 5, True)
+    s.keys["check"] = "Ctrl+F9"
+    s.prices_place, s.bar_position = Rect(2600, 20, 700, 900), (5, 6)
+    s.save(tmp_path / "settings.json")
+    assert load(tmp_path / "settings.json") == s
+
+
+def test_reset_look_keeps_keys():
+    s = Settings()
+    s.keys["check"], s.red, s.label_seconds = "F4", Look("fill", "#0000FF", 10, 5, True), 30
+    s.reset_look()
+    assert (s.red, s.label_seconds, s.keys["check"]) == (Settings().red, 15, "F4")
+
+
+def test_reset_places_restores_the_size_too():
+    s = Settings()
+    s.bar_position, s.prices_place, s.bar_scale, s.bar_width = (1, 2), MAIN, 150, 300
+    s.reset_places()
+    assert (s.bar_position, s.prices_place, s.bar_scale, s.bar_width) == (None, None, 100, None)
+
+
+@pytest.mark.parametrize("change", [
+    SETUP[:2], [*SETUP, (Rect(5120, 0, 1920, 1080), 1.0)],
+    [(MAIN, 1.0), (LEFT, 1.0), (Rect(2560, 200, 2560, 1440), 1.0)],
+    [(MAIN, 1.0), (LEFT, 1.0), (Rect(2560, 0, 1920, 1080), 1.0)],
+    [(MAIN, 1.25), (LEFT, 1.0), (RIGHT, 1.0)]])  # fmt: skip
+def test_changed_monitors_reset_places(change):
+    s = Settings()
+    s.use_monitors(monitor_key(SETUP, MAIN))
+    s.bar_position, s.prices_place, s.bar_scale, s.keys["check"] = (1, 2), RIGHT, 150, "F4"
+    assert s.use_monitors(monitor_key(change, MAIN))
+    assert (s.bar_position, s.prices_place, s.bar_scale, s.keys["check"]) == (None, None, 150, "F4")
+
+
+def test_other_primary_monitor_resets_places():
+    s = Settings()
+    s.use_monitors(monitor_key(SETUP, MAIN))
+    assert s.use_monitors(monitor_key(SETUP, RIGHT))
+
+
+def test_same_monitors_keep_places():
+    s = Settings()
+    assert not s.use_monitors(monitor_key(SETUP, MAIN))  # the first time nothing can have changed
+    s.prices_place = RIGHT
+    assert not s.use_monitors(monitor_key(SETUP[::-1], MAIN)) and s.prices_place == RIGHT
+
+
+def test_same_key_twice_is_refused():
+    s = Settings()
+    with pytest.raises(KeyInUse):
+        s.set_key("check", "F8")
+    with pytest.raises(ValueError):
+        s.set_key("check", "K")
+    s.set_key("check", "F4")
+    assert s.keys["check"] == "F4"
+
+
+@pytest.mark.parametrize("text", ["", "{", "[]", '{"keys": 5}'])
+def test_damaged_file_gives_defaults(tmp_path, text):
+    (tmp_path / "settings.json").write_text(text, "utf-8")
+    assert load(tmp_path / "settings.json") == Settings()
+
+
+@pytest.mark.parametrize("field,value", [
+    ("red", {"style": "dots", "colour": "#E03131", "opacity": 35, "width": 3, "tick": False}),
+    ("red", {"style": "both", "colour": "red", "opacity": 35, "width": 3, "tick": False}),
+    ("red", {"style": "both", "colour": "#E03131", "opacity": 300, "width": 3, "tick": False}),
+    ("label_seconds", 500), ("bar_scale", "big"), ("bar_position", [1]), ("prices_place", {"x": 1}),
+    ("keys", {"check": "F8", "record_tab": "F8"})])  # fmt: skip
+def test_bad_values_fall_back_to_defaults(tmp_path, field, value):
+    path = tmp_path / "settings.json"
+    Settings(grid_lines=False).save(path)
+    path.write_text(json.dumps(json.loads(path.read_text("utf-8")) | {field: value}), "utf-8")
+    loaded = load(path)
+    assert getattr(loaded, field) == getattr(Settings(), field) and loaded.grid_lines is False
