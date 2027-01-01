@@ -81,3 +81,19 @@ Every package is the newest version on PyPI. Three flaws are published for these
 | Qt 6.12.1 | CVE-2026-124632, low, fixed in 6.12.2 | loading a crafted font file | no font files are loaded |
 
 `pip-audit` knows only the first one. Qt's own list is at https://www.qt.io/security-advisories. Update when 13.1.0 and 6.12.2 are out.
+
+## Final review before the first release (1.0.0)
+
+Fixed, each with a test that failed first:
+
+- Two items of one tab with the same name and price: the list cannot tell which was sold, so the next look at the tab now
+  corrects it. Before, the wrong one could be marked as sold, which could later lead to a wrong tab label.
+- Removing the last open tab in the window ends the recording on the bar and over the game too.
+- A copy after a lost calibration, the bar after a smaller game window, a solved key conflict on the Help page, a chosen item
+  that disappears or is filtered out, and a copied text with an endless number.
+
+Left as they are:
+
+- "Set a new starting point" is not stored. The question says to press the check key before closing the app.
+- `Intake._accept` is long. Random tests cover its present form, so it was not split right before the release.
+- No automatic build on GitHub: the tests need Windows text recognition, which was not tried on GitHub's machines.
