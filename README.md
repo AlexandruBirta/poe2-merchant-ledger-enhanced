@@ -242,4 +242,10 @@ release is in [`TODO.md`](TODO.md).
 
 - [ChaosRecipeEnhancer](https://github.com/ChaosRecipeEnhancer/ChaosRecipeEnhancer) for the idea of a small bar. No code was copied.
 - [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) for item text samples used in the tests (MIT licence).
-- Game pictures: © Grinding Gear Games.
+
+---
+
+## 📄 Licence
+
+[MIT](LICENSE): you may use, change and share the code. The game pictures in `docs` and `ledger/assets/empty_slot.png` belong
+to Grinding Gear Games and are not covered by it.
