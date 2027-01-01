@@ -323,6 +323,7 @@ def test_locked_clipboard(w, merchant):
     def locked():
         raise OSError
 
+    point_at(w, 0)
     w.c.clipboard_changed(locked)
     assert w.message == "Press Ctrl+C again" and len(w.view.red) == 50
 
@@ -334,7 +335,7 @@ def test_repeated_clipboard_notice_counts_once(w, merchant):
     w.later(0.1)
     w.c.clipboard_changed(lambda: text)
     assert len(w.view.green) == 1  # one Ctrl+C reported twice confirms nothing
-    w.later(0.5)
+    w.later(1.5)  # time to read the question and to press again
     w.c.clipboard_changed(lambda: text)
     assert len(w.view.green) == 2
 
@@ -678,6 +679,66 @@ def test_one_ctrl_c_reads_the_clipboard_once(w, merchant):
         w.c.clipboard_changed(lambda: reads.append(1) or item().raw)
         w.later(0.02)
     assert len(reads) == 1 and len(w.view.green) == 1
+
+
+def point_at(w, col):
+    w.mouse = (23 + 70 * col + 30, 250)
+    w.c.mouse_tick()
+    w.later(0.5)
+
+
+@pytest.mark.parametrize("delay", [0.25, 0.5, 0.75, 1.0])
+def test_held_ctrl_c_is_one_reading(w, merchant, delay):
+    """Windows repeats a held key, first after 0.25 to 1 second, then up to 30 times a second."""
+    w.key("record_tab", merchant)
+    point_at(w, 0)
+    reads = read_directly(w, item().raw)
+    w.later(delay)
+    for _ in range(40):
+        reads += read_directly(w, item().raw)
+        w.later(0.033)
+    assert reads == 1 and len(w.view.green) == 1
+
+
+def test_held_ctrl_c_never_confirms_a_second_equal_item(w, merchant):
+    """The user is asked to press the key again. A key that is still held is no answer."""
+    w.key("record_tab", merchant)
+    w.copy(item().raw, (0, 0)), w.copy(item().raw, (1, 0))
+    w.later(0.5)
+    w.c.clipboard_changed(lambda: item().raw)
+    assert "same text as another item" in w.message and len(w.view.green) == 1
+
+
+@pytest.mark.parametrize("place", [OUTSIDE, (400, 190), (23 + 5 * 70 + 30, 216 + 8 * 70 + 30)])
+def test_without_an_item_under_the_mouse_the_clipboard_is_not_read(w, merchant, place):
+    """Beside the grid, above it and on an empty slot nothing can be recorded, so nothing is read."""
+    w.key("record_tab", merchant)
+    w.mouse = place
+    w.later(1)
+    assert read_directly(w, "a password") == 0
+    assert "hold the mouse over an item" in w.message and not w.c.health.copy_ok
+
+
+def test_moving_mouse_is_asked_to_wait_without_a_reading(w, merchant):
+    w.key("record_tab", merchant)
+    w.mouse = FIRST_SLOT
+    w.c.mouse_tick()
+    w.later(0.05)
+    assert read_directly(w, item().raw) == 0 and "Hold the mouse still" in w.message
+    w.later(0.2)  # so a quick second press counts
+    assert read_directly(w, item().raw) == 1 and len(w.view.green) == 1
+
+
+def test_locked_clipboard_was_not_read_so_the_next_press_counts(w, merchant):
+    w.key("record_tab", merchant)
+    point_at(w, 0)
+
+    def locked():
+        raise OSError
+
+    w.c.clipboard_changed(locked)
+    w.later(0.3)
+    assert read_directly(w, item().raw) == 1 and len(w.view.green) == 1
 
 
 def test_quick_copies_of_different_items_all_count(w, merchant):

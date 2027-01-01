@@ -210,7 +210,7 @@ Open the app's window → **Help**. Each line with a ✗ says what to do.
 | `Rows were skipped` | Scroll up until about 3 rows you have already read are visible |
 | `The list was scrolled` | Press F7 with the mouse beside the list, then hover over the row and press F7 again |
 | `A recording is running` | Go on with the key shown, or click the lit button on the bar to stop |
-| Ctrl+C does not turn an item green | Keep the mouse still on the item. The bar shows the reason |
+| Ctrl+C does not turn an item green | Keep the mouse still on the item and press briefly, do not hold the keys. For a second try, wait a second |
 | `Modifier details are missing` | Try Ctrl+Alt+C |
 | Renamed or deleted a merchant tab | Window → **Items** → choose the old name → **This tab does not exist any more** |
 | The frames do not fit | Window → **Help** → **Calibrate again** |
@@ -239,9 +239,9 @@ whole game screen, so look at them before you share them.
 
 - 🌐 The app has **no network code**. It never contacts GGG, a trade site or anyone else.
 - 📸 Screen pictures are used in memory and never saved. Only the test tool above saves pictures.
-- 📋 The clipboard is read only when you press Ctrl+C while the game is in front and a recording or check is running, or ended less
-  than 2 minutes ago. If another program copies something at that time, the app reads that too, once. The app writes to the
-  clipboard only when you click one of its copy buttons.
+- 📋 The clipboard is read only when you press Ctrl+C **with the mouse over an item of the open tab**, while the game is in front
+  and a recording or check is running, or ended less than 2 minutes ago. If another program copies something at that very moment,
+  the app reads that too, once. The app writes to the clipboard only when you click one of its copy buttons.
 - 💾 Everything is stored in one folder on your PC: `%LOCALAPPDATA%\PoE2MerchantLedgerEnhanced`. The log in it contains no
   item names or prices.
 - 🪟 **Start together with Windows** adds one entry to your own Windows start list, only if you tick it.
@@ -256,14 +256,14 @@ The app is built to follow [GGG's rules for third-party apps](https://www.pathof
 
 | Rule | What the app does |
 |---|---|
-| Read the screen or clipboard only once per manual key press | ✅ One picture per key, one clipboard reading per Ctrl+C. Clicks and timers read neither |
+| Read the screen or clipboard only once per manual key press | ✅ One picture per key, one clipboard reading per Ctrl+C, also if you hold it on an item. Clicks and timers read neither |
 | No automated input that affects the game | ✅ It never clicks, types or moves the mouse |
 | Do not interact with the game or its files | ✅ It does not open the game's memory, files or network traffic |
 | The user knows what is done with the data | ✅ The Home page says what is read. Nothing leaves your PC |
 | No commercial use, no look of an official product | ✅ Free, with the notice below |
 
 Between key presses the app only looks at the title and place of the window in front and at the mouse position. Automatic
-tests check these points.
+tests check these points, and one of them runs the whole app and lists every connection, program, Windows call and file it uses.
 
 ❗ **GGG has not approved this app.** GGG does not approve third-party tools in general, and its rules can change, so you use
 it at your own risk. GGG also does not say whether the game's own Ctrl+C counts as a "manual key press". The app assumes that

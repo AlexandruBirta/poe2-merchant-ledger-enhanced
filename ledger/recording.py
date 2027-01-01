@@ -70,14 +70,21 @@ class Recorder:
             notes.append(f"{_count(nameless)} without details also gone")
         return self._outcome(notes)
 
-    def copy(self, item: Item, cell: tuple[int, int] | None, steady: bool) -> Outcome:
+    def refuse_copy(self, cell: tuple[int, int] | None, steady: bool) -> Outcome | None:
+        """Why a copy made now cannot count, whatever its text is."""
         if not self.active or self._tab is None:
             return Outcome("Copy not used. To record, press the key again")
-        stored = self._at(cell)
-        if stored is None:
+        if self._at(cell) is None:
             return self._outcome(["hold the mouse over an item of this tab"])
         if not steady:
             return self._outcome(["Hold the mouse still and press Ctrl+C again"])
+        return None
+
+    def copy(self, item: Item, cell: tuple[int, int] | None, steady: bool) -> Outcome:
+        refused = self.refuse_copy(cell, steady)
+        if refused:
+            return refused
+        stored = self._at(cell)
         if self.only_prices:
             return self._outcome([self._new_price(item, stored)])
         if SIZES.get(item.item_class, (stored.w, stored.h)) != (stored.w, stored.h):

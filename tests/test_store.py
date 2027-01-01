@@ -154,3 +154,15 @@ def test_file_of_the_version_before_is_kept_once(tmp_path):
     assert json.loads(kept.read_text("utf-8")) == raw
     Store(path).save()
     assert len(list(tmp_path.glob("data-version-1*"))) == 1
+
+
+def test_archive_keeps_changes_that_were_not_saved_yet(tmp_path):
+    store = filled(tmp_path / "data.json")
+    store.data.sales[0].reason = "changed just now"
+    assert Store(store.archive(at(0))).data.sales[0].reason == "changed just now"
+
+
+def test_data_folder_is_created(tmp_path):
+    store = Store(tmp_path / "new" / "folder" / "data.json")
+    store.save()
+    assert store.path.is_file()

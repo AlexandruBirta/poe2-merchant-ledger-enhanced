@@ -20,6 +20,8 @@ merchant. The app only looks, it never clicks or types.
 - [ ] Click a tab and press **F10** with the mouse still on its name. The red frames stay.
 - [ ] Open the game's tab list beside the grid, move the mouse over another tab in it. The bar says `Paused`.
 - [ ] Point at a red item, press **Ctrl+C**. It turns green.
+- [ ] Hold **Ctrl+C** on a red item for two seconds. It turns green once, and nothing else happens.
+- [ ] Press **Ctrl+C** with the mouse beside the grid. The bar asks for an item, and nothing is recorded.
 - [ ] Copy the rest. The bar shows the tab as complete and names what is left.
 - [ ] Press **F8** in the same tab. Everything is red again. Click the lit button on the bar to stop.
 

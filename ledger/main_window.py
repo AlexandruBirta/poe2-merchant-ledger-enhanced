@@ -251,9 +251,10 @@ class MainWindow(QMainWindow):
             sold.addWidget(card(row(name), self.earned[group], *more), 1)
         self.summary = label("", "hint")
         self.reads = label(
-            "One picture of the game window, once for each key you press. Item text, once for each Ctrl+C while you "
-            "record or check a tab, and for 2 minutes after that. Nothing else, and never by itself. Pictures are "
-            "not saved. Tabs, items, prices and sales are stored only on this PC.",
+            "One picture of the game window, once for each key that records or checks. Item text, once for each Ctrl+C "
+            "while you record or check a tab, or up to 2 minutes later, if the mouse is over an item. In between, only "
+            "which window is in front and where the mouse is. Pictures are not saved. Tabs, items, prices and sales "
+            "are stored only on this PC.",
             "hint",
         )
         step = card(label("DO THIS NEXT", "hint"), self.step_title, self.step_text)

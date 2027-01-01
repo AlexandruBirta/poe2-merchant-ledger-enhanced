@@ -2,4 +2,6 @@ line-length = 120
 target-version = "py312"
 extend-exclude = ["docs"]
 [lint]
-select = ["E", "F", "W", "B", "I", "UP"]
+select = ["E", "F", "W", "B", "C4", "I", "S", "UP"]  # S: security
+[lint.per-file-ignores]
+"tests/*" = ["S101", "S311", "S603"]  # assert, random players, the whole app as a process

@@ -139,3 +139,37 @@ def test_capture_never_shows_own_windows(monkeypatch, fails):
 def test_keys_with_a_fixed_meaning_are_refused(text):
     with pytest.raises(ValueError):
         parse_keys(text)
+
+
+def test_key_that_is_unknown_to_the_app_is_left_to_others():
+    keys = Hotkeys(FakeUser32())
+    keys.bind("check", "F7")
+    pressed = []
+    keys.pressed.connect(pressed.append)
+    for message in (
+        ctypes.wintypes.MSG(message=win.WM_HOTKEY, wParam=99),
+        ctypes.wintypes.MSG(message=0x0100, wParam=1),
+    ):
+        assert keys.nativeEventFilter(b"windows_generic_MSG", ctypes.addressof(message)) == (False, 0)
+    assert keys.nativeEventFilter(b"other", 0) == (False, 0) and pressed == []
+
+
+def test_changed_key_is_given_back_to_windows():
+    fake = FakeUser32()
+    keys = Hotkeys(fake)
+    keys.bind("check", "F7")
+    keys.set_active(True)
+    keys.bind("check", "F4")
+    assert list(fake.registered.values()) == [(win.MOD_NOREPEAT, 0x73)]
+    assert not keys.bind("check", "Banana") and len(fake.registered) == 1
+    keys.set_active(False)
+    assert fake.registered == {}
+
+
+def test_picture_is_only_of_the_game_window(monkeypatch):
+    """Nothing else on the screens may be read, also on a second monitor."""
+    boxes = []
+    monkeypatch.setattr(win.ImageGrab, "grab", lambda box, all_screens: boxes.append(box) or Image.new("RGBA", (9, 9)))
+    monkeypatch.setattr(win, "_wait_for_screen", lambda: None)
+    assert capture(GameWindow(2560, 10, 1920, 1080), []).mode == "RGB"
+    assert boxes == [(2560, 10, 4480, 1090)]

@@ -19,6 +19,8 @@ Python 3.14 is recommended for users, 3.12 must keep working. Test both before a
   keys, copy texts, move the clock. Prefer it for anything that crosses modules.
 - A screenshot with the app's own frames hides the grid lines, so it is no use as a test picture. Crop player screenshots to the merchant
   panel, without character, league or realm.
+- `tests/whole_run.py` runs the whole app in its own process for `test_safety.py` and reports everything it touched. A new ability shows
+  up there.
 - Stored items in tests need a real icon (`helpers.icon`), because icons are compared.
 - Random players in `test_intake.py` and `test_app.py` cover the order of events. After a change in `intake.py`, `matching.py` or
   `recording.py`, also run a larger random simulation of your own and compare it with the code before your change.

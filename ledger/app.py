@@ -43,6 +43,7 @@ log = logging.getLogger("ledger")
 READ = {"record_tab": "current", "record_all": "all", "check": None}
 REPEATED = timedelta(milliseconds=150)  # several notices of one Ctrl+C
 SAME_COPY = timedelta(milliseconds=300)
+HELD = timedelta(milliseconds=1100)  # Windows repeats a held key for the first time after 1 second at most
 STEADY = timedelta(milliseconds=100)
 PRICES_FOR = timedelta(minutes=2)  # after a check or the last copy, a copy may bring a new price
 LONGEST_TEXT = 20_000  # no item has more letters
@@ -103,6 +104,7 @@ class Controller(QObject):
         self._other_tabs: tuple[list[Rect], list[Rect]] = [], []  # in the strip and in the list beside the grid
         self._last_notice: datetime | None = None
         self._last_copy: tuple[str, datetime] | None = None
+        self._last_read: tuple[object, datetime] | None = None  # the item under the mouse and when
         self._under_mouse, self._since = None, clock()
         self._prices_until = clock()
         self._reminded: datetime | None = None  # the last check that was too long ago
@@ -437,24 +439,36 @@ class Controller(QObject):
     # Copies
 
     def _copied(self, read_text: Callable[[], str]) -> None:
+        now, (x, y) = self._clock(), from_window(self._layout, *self._mouse(self._game))
+        cell, place = tabs.cell_at(x, y), self._item_at(x, y)
+        if self.flow.recorder.only_prices and cell is None:
+            return  # nobody asked for this copy, so it is no fault
+        if self._last_read and self._last_read[0] == place and timedelta(0) <= now - self._last_read[1] < HELD:
+            return  # the key is still held
+        steady = place == self._under_mouse and now - self._since >= STEADY
+        refused = self.flow.refuse_copy(cell, steady)
+        if refused:
+            self._note_copy("not read, the bar says why")
+            self._show(refused)
+            return
         try:
             text = read_text()
         except OSError:
             self._note_copy("not recorded: the clipboard was locked")
             self._say("Press Ctrl+C again")
             return
+        self._last_read = place, now
         # Windows often reports one Ctrl+C several times. The next notice waits until this one is handled.
         repeated = self._last_copy and self._last_copy[0] == text and self._clock() - self._last_copy[1] < SAME_COPY
         try:
             if not repeated:
-                self._use_copy(text)
+                self._use_copy(text, cell)
         finally:
             self._last_copy = text, self._clock()
 
-    def _use_copy(self, text: str) -> None:
-        now, only_prices = self._clock(), self.flow.recorder.only_prices
-        x, y = from_window(self._layout, *self._mouse(self._game))
-        if only_prices and (tabs.cell_at(x, y) is None or "Item Class:" not in text):
+    def _use_copy(self, text: str, cell: tuple[int, int] | None) -> None:
+        only_prices = self.flow.recorder.only_prices
+        if only_prices and "Item Class:" not in text:
             return  # nobody asked for this copy, so it is no fault
         if "Item Class:" not in text or len(text) > LONGEST_TEXT:
             self._note_copy("not recorded: the copied text was not an item")
@@ -465,8 +479,7 @@ class Controller(QObject):
             self._note_copy(f"not recorded: {error}")
             self._say(str(error))
             return
-        steady = self._item_at(x, y) == self._under_mouse and now - self._since >= STEADY
-        self._show(self.flow.copy(item, tabs.cell_at(x, y), steady))
+        self._show(self.flow.copy(item, cell, steady=True))
         if only_prices:
             self._note_copy("compared for a new price")
         else:

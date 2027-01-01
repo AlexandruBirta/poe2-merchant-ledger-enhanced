@@ -139,3 +139,35 @@ def test_new_settings_have_limits(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text('{"people": 0, "remind_hours": 500}', "utf-8")
     assert (load(path).people, load(path).remind_hours) == (1, 8)
+
+
+@pytest.mark.parametrize("name,low,high", [
+    ("label_seconds", 5, 60), ("bar_scale", 70, 200), ("bar_width", 100, 10_000), ("remind_hours", 0, 72),
+    ("people", 1, 99)])  # fmt: skip
+def test_limits_of_numbers(tmp_path, name, low, high):
+    path = tmp_path / "settings.json"
+    for value, used in ((low, True), (high, True), (low - 1, False), (high + 1, False), (True, False)):
+        path.write_text(json.dumps({name: value}), "utf-8")
+        assert getattr(load(path), name) == (value if used else getattr(Settings(), name)), value
+
+
+@pytest.mark.parametrize("keys", [{"check": "Banana"}, {"check": "K"}, {"check": "Ctrl+C"}, {"check": "f8"}])
+def test_keys_that_cannot_work_are_not_taken_from_the_file(tmp_path, keys):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"keys": DEFAULT_KEYS | keys}), "utf-8")
+    assert load(path).keys == DEFAULT_KEYS
+    path.write_text(json.dumps({"keys": DEFAULT_KEYS | {"check": "F4"}}), "utf-8")
+    assert load(path).keys["check"] == "F4"
+
+
+def test_settings_create_their_folder(tmp_path):
+    Settings(people=3).save(tmp_path / "new" / "folder" / "settings.json")
+    assert load(tmp_path / "new" / "folder" / "settings.json").people == 3
+
+
+@pytest.mark.parametrize("opacity,width,used", [(0, 1, True), (100, 8, True), (-1, 3, False), (101, 3, False),
+                                                (35, 0, False), (35, 9, False)])  # fmt: skip
+def test_limits_of_the_look(tmp_path, opacity, width, used):
+    look = {"style": "both", "colour": "#123456", "opacity": opacity, "width": width, "tick": True}
+    (tmp_path / "settings.json").write_text(json.dumps({"red": look}), "utf-8")
+    assert (load(tmp_path / "settings.json").red.colour == "#123456") == used

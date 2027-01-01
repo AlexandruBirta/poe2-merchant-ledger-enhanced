@@ -37,6 +37,7 @@ class Intake:
         self._new_count = 0
         self._finished = True
         self._baseline_next = False
+        self._run_ends: int | None = None  # the last sale of a stretch, if another item was seen below it
 
     def start_again(self) -> None:
         """The next check sets a new starting point. Sales already stored are kept."""
@@ -142,9 +143,12 @@ class Intake:
             return True
         if page.at_end and len(stretch) - at == len(rows):
             return True  # both lists end here
+        ends_here = end < len(rows) and not _same(rows[end], rows[first])
+        if ends_here and (at < 0 or stretch[-1].id == self._run_ends):
+            return True
         if at < 0:
-            return len(stretch) - at < len(rows)
-        return number == 0 and self._measured(page, at)
+            return False
+        return number == 0 and self._measured(page, at) and _long_run(rows, stretch, at)
 
     def _with_neighbour(self, page: HistoryPage, stretches: list[list[Sale]], places: list[tuple[int, int]]) -> list:
         """Two different rows are enough to join stretches if the rest of the page already fits exactly."""
@@ -159,7 +163,7 @@ class Intake:
         if number > 0 and at <= -2 and _equal(rows[:2], stretches[number - 1][-2:]) and not _same(rows[0], rows[1]):
             return [(number - 1, len(stretches[number - 1]) - 2), places[0]]
         for n in range(min(-at, len(stretches[number - 1])) if number > 0 else 0, OVERLAP - 1, -1):
-            if _nearly(rows[:n], stretches[number - 1][-n:]) and not _one_kind(rows[:n]):
+            if _joined(rows[:n], stretches[number - 1][-n:]) and not _one_kind(rows[:n]):
                 return [(number - 1, len(stretches[number - 1]) - n), places[0]]
         if (differ or page.at_end) and number + 1 < len(stretches) and 0 < len(stretches[number]) - at <= end:
             if _equal(rows[-2:], stretches[number + 1][:2]):
@@ -171,7 +175,8 @@ class Intake:
         top, above = stretches[0], round(page.offset)
         if number != 1 or at >= 0 or not self._measured(page, above) or above > len(top):
             return None
-        return [(0, above), (1, at)] if _equal(page.rows[: len(top) - above], top[above:]) else None
+        fits = _equal(page.rows[: len(top) - above], top[above:]) and _long_run(page.rows, top, above)
+        return [(0, above), (1, at)] if fits else None
 
     def _measured(self, page: HistoryPage, at: int) -> bool:
         """Is the scrollbar precise enough? Its error grows with depth."""
@@ -201,13 +206,9 @@ class Intake:
                 places = [(0, 0)]
         number, at = places[0] if places else (0, 0)
         stretch, joined = stretches[number], len(places) == 2
-        last = len(page.rows)
-        if not joined and number + 1 < len(stretches):
-            # The last rows may be the first ones of the next stretch, perhaps misread. The next page will tell.
-            below = stretches[number + 1]
-            most = min(len(below), len(page.rows) - max(0, len(stretch) - at), len(page.rows) - 1)
-            last -= next((n for n in range(most, 0, -1) if _maybe(page.rows[-n:], below[:n])), 0)
+        last = len(page.rows) if joined else self._usable(page, stretches, number, at)
         above, below = [], []
+        run_ends = 0 < last < len(page.rows) and not _same(page.rows[last - 1], page.rows[last])
         known = {sale.id: sale for sale in self.store.data.sales}
         for n in range(len(page.rows)):
             if ids[n] is not None:
@@ -228,6 +229,7 @@ class Intake:
             stretch[-1].gap_below = False
         stretch[:0] = above
         stretch += below
+        self._run_ends = stretch[-1].id if run_ends and ids[last - 1] == stretch[-1].id else None
         closed_by_end = page.at_end and reaches_end and gap and not joined
         stretch[-1].gap_below = gap and not joined and not closed_by_end
         if joined:
@@ -236,6 +238,15 @@ class Intake:
         self.store.data.sales = [sale for part in stretches for sale in part]
         self.store.save()
         return self._result(tuple(ids), number, stretch, closed_by_end, page.at_end)
+
+    def _usable(self, page: HistoryPage, stretches: list[list[Sale]], number: int, at: int) -> int:
+        """Leaves out last rows that may be the first ones of the next stretch. The next page tells."""
+        count = len(page.rows)
+        if number + 1 == len(stretches):
+            return count
+        below = stretches[number + 1]
+        most = min(len(below), count - max(0, len(stretches[number]) - at), count - 1)
+        return count - next((n for n in range(most, 0, -1) if _maybe(page.rows[-n:], below[:n])), 0)
 
     def _sale(self, row: Row, baseline: bool, now: datetime, already: int) -> Sale:
         return Sale(
@@ -289,6 +300,16 @@ def _one_kind(rows: Iterable[Row]) -> bool:
     return all(_same(first, r) for r in rest)
 
 
+def _long_run(rows: tuple[Row, ...], sales: list[Sale], at: int) -> bool:
+    """Are there too many equal sales in a row for one page? A shorter run must be seen as a whole instead.
+
+    The scrollbar alone may be wrong by one: a sale that arrives while scrolling moves the whole list.
+    """
+    start = next((n for n in range(len(sales), 0, -1) if not _same(rows[0], sales[n - 1])), 0)
+    end = at + next((n for n, row in enumerate(rows) if not _same(rows[0], row)), len(rows))
+    return end - start >= len(rows) - 1
+
+
 def _equal(rows: tuple[Row, ...], sales: list[Sale]) -> bool:
     return len(rows) == len(sales) and all(_same(r, s) for r, s in zip(rows, sales, strict=True))
 
@@ -306,6 +327,11 @@ def _nearly(rows: tuple[Row, ...], sales: list[Sale]) -> bool:
         return not wrong
     proof = len(rows) >= OVERLAP and not _one_kind(r for r, s in pairs if _same(r, s))
     return proof or _similar_name(*wrong[0])
+
+
+def _joined(rows: tuple[Row, ...], sales: list[Sale]) -> bool:
+    """Nearly the same, and with few rows the one that differs must at least look like a misread."""
+    return _nearly(rows, sales) and (len(rows) > OVERLAP or all(map(_similar_name, rows, sales)))
 
 
 def _maybe(rows: tuple[Row, ...], sales: list[Sale]) -> bool:

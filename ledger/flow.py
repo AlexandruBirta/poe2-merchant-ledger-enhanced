@@ -69,8 +69,15 @@ class Flow:
         self._strip = reading.strip
         return self._show(self.recorder.press(reading, now))
 
+    def refuse_copy(self, cell: tuple[int, int] | None, steady: bool) -> View | None:
+        """Asked before the clipboard is read. A copy that cannot count is not read at all."""
+        outcome = self.recorder.refuse_copy(cell, steady)
+        return self._copied(outcome) if outcome else None
+
     def copy(self, item: Item, cell: tuple[int, int] | None, steady: bool) -> View:
-        outcome = self.recorder.copy(item, cell, steady)
+        return self._copied(self.recorder.copy(item, cell, steady))
+
+    def _copied(self, outcome: Outcome) -> View:
         if outcome.tab_id is None:
             return replace(self._view, message=outcome.message)
         return self._show(outcome, copied=True)

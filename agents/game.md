@@ -35,6 +35,8 @@ at the top of `tabs.py`, `history.py` and `layout.py`. Measure again before you 
 - Modifier headings (`{ Prefix Modifier ... }`) must be there, otherwise the item is refused. The Help page suggests Ctrl+Alt+C.
 - Known currencies in notes: chaos, exalted, divine. Others become "no price".
 - Windows often reports one Ctrl+C several times. Notices within 150 ms are ignored without reading the clipboard again.
+- Windows repeats a held key, first after 0.25 to 1 second. So for 1.1 seconds (`HELD`) the same item is not read twice. Not covered: keys
+  held while the mouse moves on to other items. Not known if the game copies again then.
 
 ## OCR
 
@@ -47,6 +49,7 @@ at the top of `tabs.py`, `history.py` and `layout.py`. Measure again before you 
 Source: https://www.pathofexile.com/developer/docs. Read it again before adding any ability.
 
 - Screen or clipboard may be read only once per manual key press. Therefore a click on the bar only names the key.
+- The user must be aware of what is read and what for. The Home page says it: keep that text complete.
 - No automated input that affects the game, no contact with the game's process or files.
 - The notice "This product isn't affiliated with or endorsed by Grinding Gear Games in any way." must stay in the app and the README.
 - GGG has not approved the app. Never write that it is approved, allowed or "safe from bans".

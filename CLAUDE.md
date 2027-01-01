@@ -17,7 +17,8 @@ older specs and plan beside it.
 
 ## Never break these
 
-1. **One reading per key press.** One screen capture per hotkey, one clipboard read per Ctrl+C. Clicks and timers read neither.
+1. **One reading per key press.** One screen capture per hotkey, one clipboard read per Ctrl+C, and that only with the mouse over an
+   item. Clicks and timers read neither.
 2. **No simulated input, no game memory, files, network traffic or hooks.** The app only looks.
 3. **No network code.** Everything stays on the user's PC. No API, login, session cookie, telemetry or update check.
 4. **Never guess a tab.** A wrong label is worse than `HOVER` or `UNKNOWN`. Unclear readings are refused with a message.

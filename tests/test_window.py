@@ -691,6 +691,17 @@ def test_all_pictures_of_the_style_exist():
     assert len(pictures) >= 4 and all(Path(p).is_file() for p in pictures)
 
 
+def test_home_tells_everything_the_app_looks_at(program):
+    """GGG's rule: the user must be aware of what is read and what for."""
+    window = program().window
+    told = window.reads.text()
+    for part in ("once for each key", "once for each Ctrl+C", "mouse is over an item", "which window is in front"):
+        assert part in told, part
+    assert "not saved" in told and "only on this PC" in told
+    window.show()
+    assert window.notice.isVisible() and window.notice.text() == NOTICE
+
+
 def test_version_is_shown(program):
     assert __version__ in program().window.version.text()
 
@@ -1026,7 +1037,7 @@ def test_nothing_is_cut_off_at_any_size(program, size, monkeypatch):
         buttons = [b for b in page.findChildren(QPushButton) if b.isVisible()]
         assert all(b.width() >= b.minimumSizeHint().width() for b in buttons), name
     assert window.width() == window.minimumWidth()  # nothing pushed it wider
-    names = [b for b in window.nav.buttons()] + [window.version, window.game_state]
+    names = [*window.nav.buttons(), window.version, window.game_state]
     assert all(part.width() >= part.minimumSizeHint().width() for part in names)
 
 

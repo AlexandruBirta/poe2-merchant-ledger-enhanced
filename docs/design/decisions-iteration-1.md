@@ -137,3 +137,7 @@ Left as they are:
 - A key that is in use is swapped instead of refused. No key can be switched off: reading needs a key press, and without the key for
   Hide the bar could not be brought back.
 - The mouse wheel never changes a setting, because scrolling the page did that by accident.
+- The app decides if a copy can count before it reads the clipboard. Off an item or with a moving mouse nothing is read. Cost: a second
+  Ctrl+C on the same item within 1.1 seconds is ignored, because it cannot be told from a held key.
+- Equal sales are counted by the scrollbar only if there are too many for one page. Otherwise the app asks to scroll a little, because a
+  sale that arrives meanwhile moves the list by one row. Cost: one more key press now and then.

@@ -51,6 +51,18 @@ def read_all(intake, sales, minute=0, until=None):
     return result
 
 
+def follow_advice(intake, sales, step):
+    """Scrolls down, and up again by one row when the app asks for it."""
+    offset = 0
+    for _ in range(60):
+        result = intake.add(page(sales, offset), at(10))
+        if result.status in ("reached", "end"):
+            break
+        offset += {"more": step, "skipped": -1, "ambiguous": -1}[result.status]
+        offset = min(offset, len(sales) - 11)
+    return result
+
+
 def test_first_check_is_baseline(intake, store):
     result = intake.add(page(newest_first(40)), at(0))
     assert (result.status, result.new_count) == ("end", 0) and "Starting point" in result.message
@@ -257,10 +269,7 @@ def test_equal_sales_in_a_row_are_never_dropped(intake, store, known, new):
     read_all(intake, old)
     sales = newest_first(110, 101)[: max(new - 7, 3)]
     sales = [*sales, *[row(5)] * (new - len(sales)), *old]
-    for offset in range(0, len(sales) - 11, 4):
-        result = intake.add(page(sales, offset), at(10))
-        if result.status == "reached":
-            break
+    result = follow_advice(intake, sales, 4)
     stored = [s.name for s in store.data.sales]
     shown = [(row(n) if isinstance(n, int) else n).name for n in sales]
     assert result.status == "reached" and stored == shown[: len(stored)]
@@ -270,9 +279,7 @@ def test_run_of_equal_sales_is_no_misread_page(intake, store):
     old = [6, 161, 161, 161, 8, 8, 183, *newest_first(40)]
     read_all(intake, old)
     sales = [154, 54, 90, 91, *[161] * 8, *old]
-    for offset in (0, 5, 8):
-        result = intake.add(page(sales, offset), at(5))
-    assert result.status == "reached" and numbers(store)[:20] == sales[:20]
+    assert follow_advice(intake, sales, 5).status == "reached" and numbers(store)[:20] == sales[:20]
 
 
 def test_one_misread_name_makes_no_duplicates(intake, store):
@@ -464,3 +471,85 @@ def test_end_of_the_list_without_its_last_rows_keeps_the_gap(intake, store):
     intake.add(page(sales), at(1))
     result = intake.add(page(sales, 60), at(1))
     assert result.status == "skipped" and store.data.sales[10].gap_below
+
+
+# Wrong joins found with simulated players
+
+
+@pytest.mark.parametrize("before,equal,offset", [(9, 3, 10), (4, 8, 6)])
+def test_sale_during_scrolling_adds_no_equal_sale(intake, store, before, equal, offset):
+    """A new sale moves the list by one row, so the scrollbar counts a few equal sales wrong by one."""
+    read_all(intake, newest_first(40))
+    sales = [*range(70, 70 - before, -1), *[50] * equal, *newest_first(40)]
+    intake.add(page(sales), at(5))
+    sales.insert(0, 71)
+    assert intake.add(page(sales, offset), at(5)).status in ("ambiguous", "skipped")
+    for step in range(before, before + 8, 4):  # scrolled up a little: another item is visible above them
+        result = intake.add(page(sales, step), at(5))
+    assert result.status == "reached" and numbers(store)[:30] == sales[1:31]
+
+
+def test_two_equal_rows_and_a_different_one_join_nothing(intake, store):
+    """The third row shows another item, so the page belongs further down."""
+    read_all(intake, newest_first(40))
+    sales = [*range(70, 61, -1), 90, 91, *range(60, 50, -1), 99, 90, 91, *newest_first(40)]
+    intake.add(page(sales), at(5))
+    result = intake.add(page(sales, 21), at(5))
+    assert result.status == "skipped" and store.data.sales[10].gap_below
+    assert len(numbers(store)) == len(set(numbers(store)))
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_any_player_with_equal_sales_keeps_the_true_list(tmp_path, seed):
+    """Many equal sales in a row, and some arrive while the player scrolls. Following the advice always works."""
+    chance = random.Random(seed)
+    store = Store(tmp_path / "data.json")
+    store.save = lambda: None
+    intake, sales, true_sale = Intake(store), [], {}
+
+    def sell(count):
+        for _ in range(count):
+            repeated = sales and chance.random() < 0.3
+            sales.insert(0, (len(sales), sales[0][1] if repeated else chance.randrange(200)))
+
+    sell(chance.randint(1, 40))
+    for day in range(8):
+        offset = 0
+        for _ in range(60):
+            shown = page([kind for _, kind in sales], offset)
+            shown = replace(shown, offset=offset * chance.uniform(0.97, 1.03))
+            result = intake.add(shown, at(day))
+            for (number, _), stored in zip(sales[offset:], result.sale_ids, strict=False):
+                assert stored is None or true_sale.setdefault(stored, number) == number
+            if result.status in ("reached", "end"):
+                break
+            offset += chance.randint(3, 8) if result.status == "more" else -1
+            if chance.random() < 0.05:
+                sell(1)
+            offset = max(0, min(len(sales) - 11, offset))
+        assert result.status in ("reached", "end")
+        sell(chance.randint(0, 20))
+    order = [true_sale[s.id] for s in store.data.sales]
+    assert order == sorted(set(order), reverse=True)
+
+
+def test_new_sale_equal_to_the_only_known_ones_is_the_newest(intake, store):
+    """Four equal rows at the end of the page, three are known: which one is new shows only the next page."""
+    intake.add(page([50, 50, 50]), at(0))
+    sales = [*range(70, 59, -1), 50, 50, 50, 50]
+    intake.add(page(sales), at(5))
+    known = [s.id for s in store.data.sales[-3:]]
+    result = intake.add(page([*sales, 1], 4), at(5))
+    assert result.sale_ids[7] not in known  # the newest of the four
+    assert [s.id for s in store.data.sales[-3:]] == known and not any(s.baseline for s in store.data.sales[:-3])
+
+
+def test_run_seen_as_a_whole_is_joined_without_the_scrollbar(intake, store):
+    """Eight equal sales, and the page below them ends with two equal rows, which alone prove nothing."""
+    old = [37, 37, 37, *newest_first(30)]
+    read_all(intake, old)
+    sales = [*range(90, 75, -1), *[31] * 8, *old]
+    for offset in (0, 7, 14):
+        intake.add(page(sales, offset), at(5))
+    result = intake.add(replace(page(sales, 17), offset=18.0), at(5))
+    assert result.status == "reached" and numbers(store)[:30] == sales[:30]

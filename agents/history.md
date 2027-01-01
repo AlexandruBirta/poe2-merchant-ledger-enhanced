@@ -2,7 +2,7 @@
 
 ## State
 
-Version 1.2.0, 1 January 2027. 851 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
+Version 1.2.0, 1 January 2027. 981 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
 and the saved data was checked: no gaps, overlaps or wrong sizes. The first new sale got the right label by name
 and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new sale, and everything new in 1.1.0 and 1.2.0.
 
@@ -40,6 +40,8 @@ works without setup for 2560x1440; default look that can be changed; everything 
 | A sale that was paid out could lose its guild label later, and the page said "not included" (1.1.0, found in review) | Money that moved needs its own note |
 | "Press the key again" led nowhere for an item that looks like the one before it (1.1.0, found in review) | Follow every advice once yourself |
 | One Ctrl+C was read several times | Ignore repeated notices before reading |
+| A held Ctrl+C was read twice and could confirm a second equal item by itself (1.2.0, found before release) | Windows repeats held keys |
+| A sale that arrived while scrolling through equal sales was stored once too often (1.2.0, found with simulated players) | The scrollbar alone proves nothing for a few equal rows. Ask to scroll instead |
 
 ## Known limits, left on purpose
 
@@ -59,4 +61,3 @@ works without setup for 2560x1440; default look that can be changed; everything 
 - [ ] A `HOVER` row in the real game (`TODO.md`, part 5) and the rest of the hand test, then fix the readers with the new pictures as tests
 - [ ] Try 1.1.0 and 1.2.0 in the real game (`TODO.md`, parts 6 and 7)
 - [ ] Update Pillow to 13.1.0 and Qt to 6.12.2 when they are out
-- [ ] Split `Intake._accept`, the hardest function to follow, without changing what it does

@@ -99,3 +99,18 @@ def test_notes_are_only_about_sales_since_the_last_payout():
 
 def test_a_gap_below_the_starting_point_is_no_news():
     assert open_payout(Data(sales=[sale(1, gap_below=True, baseline=True)])).notes == ()
+
+
+def test_two_people_share_and_one_keeps_all():
+    found = open_payout(Data(sales=[sale(1, price="11 Chaos")]))
+    assert "Split between 2: 5 chaos each\nLeft over: 1 chaos" in report(found, 2, False)
+    assert "Split" not in report(found, 1, False)
+
+
+def test_shares_always_add_up_to_the_total():
+    """Nobody may get an orb that was not earned, and none may disappear."""
+    for amount in [*range(1, 60), Decimal("7.5")]:
+        for people in range(1, 12):
+            each, left = shares({"Chaos Orb": Decimal(amount)}, people)
+            rest = left.get("Chaos Orb", 0)
+            assert each.get("Chaos Orb", 0) * people + rest == amount and 0 <= rest < people

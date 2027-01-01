@@ -500,3 +500,51 @@ def test_another_item_in_the_slot_is_listed_anew(store, rec):
     record(rec, "Solo 1", (cell(0), A))
     record(rec, "Solo 1", (cell(0), B), minute=60)
     assert {i.item.name: i.listed_at for i in store.data.items}["Bramble Shard Emerald"] == at(60)
+
+
+# Found by breaking the code on purpose
+
+
+@pytest.mark.parametrize("kind,w,h", [
+    ("Rings", 1, 1), ("Amulets", 1, 1), ("Jewels", 1, 1), ("Belts", 2, 1), ("Helmets", 2, 2), ("Gloves", 2, 2),
+    ("Boots", 2, 2), ("Body Armours", 2, 3),
+])  # fmt: skip
+def test_copied_text_must_fit_the_size_on_the_screen(store, rec, kind, w, h):
+    """The mouse can be one item further when the text arrives."""
+    rec.press(reading("Guild 3", cell(0, w=w, h=h), cell(4, w=w + 1, h=h), cell(8, w=w, h=h + 1)), at(0))
+    for col in (4, 8):
+        assert "another item" in rec.copy(item(kind=kind), (col, 0), True).message
+    assert places(rec.copy(item(kind=kind), (0, 0), True).green) == [(0, 0)]
+
+
+def test_every_cell_of_an_item_in_the_middle_counts(store, rec):
+    place = cell(5, row=3, w=2, h=3)
+    for minute, (col, row) in enumerate((c, r) for c in (5, 6) for r in (3, 4, 5)):
+        rec.press(reading(f"Guild {minute + 1}", place), at(minute))
+        assert rec.copy(item(kind="Body Armours"), (col, row), True).complete
+    rec.press(reading("Solo 1", place), at(9))
+    for outside in ((4, 3), (7, 3), (5, 2), (5, 6)):
+        assert rec.copy(item(kind="Body Armours"), outside, True).red
+
+
+def test_moved_item_is_not_reported_as_sold(store, rec):
+    full(store)
+    record(rec, "Guild 3", (cell(0), A), (cell(1), B))
+    store.data.round = None
+    record(rec, "Guild 1", (cell(4), A), minute=10)
+    assert "sold" not in rec.press(reading("Guild 3", cell(1)), at(20)).message
+    assert "1 item gone, assumed sold" in rec.press(reading("Guild 3"), at(30)).message
+
+
+def test_copying_a_green_twin_again_asks_nothing(store, rec):
+    rec.press(reading("Guild 3", cell(0), cell(1), cell(2)), at(0))
+    rec.copy(A, (0, 0), True), rec.copy(A, (1, 0), True), rec.copy(A, (1, 0), True)
+    assert "same text" not in rec.copy(A, (0, 0), True).message
+
+
+@pytest.mark.parametrize("col,row,marked", [(1, 0, False), (0, 2, False), (2, 0, True), (0, 3, True)])
+def test_mark_of_a_big_item_needs_its_whole_place(store, rec, col, row, marked):
+    full(store)
+    record(rec, "Guild 3", (cell(0, w=2, h=3), item(kind="Body Armours")))
+    store.data.round = None
+    assert bool(rec.press(reading("Guild 3", cell(col, row=row, shade=200)), at(10)).sold) == marked

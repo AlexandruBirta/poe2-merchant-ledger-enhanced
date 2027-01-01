@@ -222,3 +222,44 @@ def test_renamed_tab_recorded_first_keeps_no_copies(flow, store):
     count = len([i for i in store.data.items if i.tab_name == "Solo 3"])
     flow.skip("Solo 2")
     assert [i.tab_name for i in store.data.items if i.item and i.state == "present"] == ["Solo 3"] * count
+
+
+# Found by breaking the code on purpose
+
+
+def test_finished_recording_stays_finished_after_a_restart(flow, store):
+    flow.record("current", tab("Solo 2", ONE), at(0))
+    flow.copy(A, (0, 0), True)
+    assert flow.mode is None and Store(store.path).data.round is None
+
+
+def test_after_the_last_item_only_prices_may_change(flow):
+    flow.record("current", tab("Solo 2", ONE), at(0))
+    flow.copy(A, (0, 0), True)
+    assert flow.recorder.active and flow.recorder.only_prices
+    assert "another item" in flow.copy(B, (0, 0), True).message
+
+
+def test_empty_tab_leaves_nothing_to_copy(flow):
+    """Without items no copy can count, so the clipboard must not be read any more."""
+    flow.record("current", tab("Solo 2"), at(0))
+    assert not flow.recorder.active
+
+
+def test_removing_another_tab_goes_on_with_this_one(flow, store):
+    flow.record("current", tab("Solo 2", ONE, TWO), at(0))
+    flow.skip("Solo 1")
+    assert flow.mode == "current" and Store(store.path).data.round
+    assert flow.skip("Solo 2").message == "Recording stopped. Everything copied is kept" and flow.mode is None
+
+
+def test_tabs_left_are_named_only_while_all_are_recorded(flow):
+    flow.record("current", tab("Solo 2", ONE), at(0))
+    assert flow.skip("Solo 1").left == ()
+
+
+@pytest.mark.parametrize("cell_,steady,why", [((5, 5), True, "over an item"), ((0, 0), False, "mouse still")])
+def test_copy_that_cannot_count_is_refused_before_it_is_read(flow, cell_, steady, why):
+    flow.record("current", tab("Solo 2", ONE), at(0))
+    assert why in flow.refuse_copy(cell_, steady).message
+    assert flow.refuse_copy((0, 0), True) is None

@@ -529,3 +529,30 @@ def test_new_item_in_the_sold_place_does_not_bring_the_old_one_back(tmp_path, ch
     assert (first.state, second.state, sale.item_id) == ("sold", "gone", first.id)
     here = [i for i in w.store.data.items if i.state == "present"]
     assert len(here) == 1
+
+
+def test_item_recorded_at_the_moment_of_the_check_counts(w, labels):
+    """One key press reads the tab and the list together."""
+    w.item("G3", minute=10)
+    w.sale(minute=10)
+    labels("Guild 3")
+
+
+def test_equal_items_in_tabs_of_one_group_are_settled_by_a_hover(w):
+    w.item("G1"), w.item("G3")
+    sale = w.sale()
+    w.hover(sale)
+    assert (sale.label, sale.group, sale.item_id, sale.confirmed) == ("GUILD", "GUILD", None, True)
+
+
+@pytest.mark.parametrize("col,row,state", [(2, 3, "present"), (6, 3, "present"), (4, 1, "present"), (4, 6, "present"),
+                                           (3, 3, "gone"), (5, 3, "gone"), (4, 2, "gone"), (4, 5, "gone")])  # fmt: skip
+def test_released_item_looks_at_every_edge_of_its_place(w, col, row, state):
+    """It is 2 wide and 3 high at column 4, row 3. Another item of 2 x 2 touches it or covers a part."""
+    wrong, sale = w.item("G1", stat="1% increased Life"), w.sale()
+    wrong.col, wrong.row, wrong.w, wrong.h = 4, 3, 2, 3
+    w.settle()
+    other = w.item("G1", name="Doom Loop Ruby")
+    other.col, other.row, other.w, other.h = col, row, 2, 2
+    w.hover(sale)  # other stats: this item was not sold
+    assert wrong.state == state

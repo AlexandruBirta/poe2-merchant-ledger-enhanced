@@ -79,3 +79,14 @@ def test_endless_number_is_read_quickly():
     start = time.perf_counter()
     parse_item(text)
     assert time.perf_counter() - start < 0.5
+
+
+def test_text_cut_off_anywhere_is_an_item_or_refused(text_t, ee2_items):
+    """A copy can be incomplete. Whatever arrives, the app gives an item or a message, never another error."""
+    for text in (text_t, *ee2_items[:12]):
+        for end in range(0, len(text), 3):
+            for part in (text[:end], text[end:], text[:end] + text[end + 20 :]):
+                try:
+                    assert parse_item(part).name
+                except ItemTextError as error:
+                    assert str(error)
