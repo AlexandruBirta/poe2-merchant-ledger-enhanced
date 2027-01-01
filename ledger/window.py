@@ -36,7 +36,7 @@ from ledger.prices import amounts_words, incomplete_tabs, price_list, price_word
 from ledger.settings import STYLES, Look, Settings
 from ledger.store import Store
 from ledger.tabs import GridItem
-from ledger.theme import YELLOW
+from ledger.theme import ROW, YELLOW
 
 SETTLED_MS = 300  # a window counts as dragged when it has stopped moving for this long
 PICTURE = Rect(0, 130, 900, 960)  # the part of the game where the merchant grid is
@@ -62,26 +62,26 @@ class Pills(QStyledItemDelegate):
         option.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, option, painter, option.widget)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        place = QRect(0, 0, option.fontMetrics.horizontalAdvance(text) + 16, 20)
+        place = QRect(0, 0, option.fontMetrics.horizontalAdvance(text) + 20, option.fontMetrics.height() + 4)
         place.moveCenter(option.rect.center())
         place.moveLeft(option.rect.left() + 11)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(index.data(Qt.ItemDataRole.UserRole)))
-        painter.drawRoundedRect(place, 4, 4)
+        painter.drawRoundedRect(place, 5, 5)
         painter.setPen(QColor("#FFFFFF"))
         painter.drawText(place, Qt.AlignmentFlag.AlignCenter, text)
         painter.restore()
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802 (Qt name)
         size = super().sizeHint(option, index)
-        return QSize(size.width() + 20, size.height())
+        return QSize(size.width() + 24, size.height())
 
 
 def make_table(*titles: str, wide: int, name: str) -> QTableWidget:
     table = QTableWidget(0, len(titles), accessibleName=name)
     table.setHorizontalHeaderLabels(titles)
     table.verticalHeader().hide()
-    table.verticalHeader().setDefaultSectionSize(30)
+    table.verticalHeader().setDefaultSectionSize(ROW)
     table.setShowGrid(False)
     table.horizontalHeader().setHighlightSections(False)
     table.setAlternatingRowColors(True)
@@ -124,7 +124,7 @@ class PricePanel(QWidget):
         """Searching needs the keyboard, which the list beside the game never takes."""
         super().__init__()
         self.store = store
-        self.search = QLineEdit(placeholderText="Search item", accessibleName="Search item", maximumWidth=220)
+        self.search = QLineEdit(placeholderText="Search item", accessibleName="Search item", maximumWidth=280)
         self.search.setClearButtonEnabled(True)
         self.search.setVisible(searchable)
         self.search.textChanged.connect(lambda: self._filter())
@@ -136,7 +136,8 @@ class PricePanel(QWidget):
         self.table = make_table(
             "Tab", "Slot", "Item", "Price", "Status", "As of", "Listed", wide=2, name="Recorded items"
         )
-        self.table.setColumnHidden(6, not searchable)  # no room beside the game
+        for column in (5, 6):
+            self.table.setColumnHidden(column, not searchable)  # no room beside the game
         self.table.sortItems(0)
         self.sums = QLabel(wordWrap=True)
         self.stats = QLabel("Choose an item to see its stats", wordWrap=True, textFormat=Qt.TextFormat.PlainText)
@@ -231,7 +232,8 @@ class PricePanel(QWidget):
         chosen = self._chosen()
         self.not_sold.setEnabled(chosen is not None and chosen.state == "gone")
         if chosen:
-            self.stats.setText("\n".join(chosen.item.stats) or "This item has no stats")
+            seen = [f"As of {when(chosen.gone_at or chosen.last_seen)}"] if self.table.isColumnHidden(5) else []
+            self.stats.setText("\n".join([*seen, *(chosen.item.stats or ["This item has no stats"])]))
         else:
             self.stats.setText("Choose an item to see its stats")
 
@@ -485,10 +487,10 @@ class LookFields(QGroupBox):
 
     def _show_colour(self, colour: str) -> None:
         self.colour.setText(colour)
-        picture = QPixmap(22, 16)  # with a gap before the text
+        picture = QPixmap(26, 20)  # with a gap before the text
         picture.fill(Qt.GlobalColor.transparent)
         painter = QPainter(picture)
-        painter.fillRect(0, 0, 16, 16, QColor(colour))
+        painter.fillRect(0, 0, 20, 20, QColor(colour))
         painter.end()
         self.colour.setIcon(picture)
         self.colour.setIconSize(picture.size())

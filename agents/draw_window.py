@@ -88,6 +88,7 @@ def main(mode: str) -> None:
         app = App(Path(folder), FakeUser32())
         app.controller.health.game_found = True
         app.window.people.setValue(3)
+        app.window.resize(1360, 980)  # the offscreen monitor is smaller
         app.window.show()
         if mode == "small":
             app.window.resize(app.window.minimumSize())

@@ -23,16 +23,17 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QTableWidget,
 )
+from test_overlay import contrast
 
 from ledger import NOTICE, __version__, autostart
 from ledger.__main__ import App, main, set_up_log
 from ledger.app import Health
 from ledger.items import Price
-from ledger.layout import Rect
+from ledger.layout import PRICES_AREA, Rect
 from ledger.overlay import COLOURS
 from ledger.settings import GREEN, RED, load
 from ledger.store import Sale, Store, StoredItem, StoreError, Tab
-from ledger.theme import STYLE
+from ledger.theme import CARD, MUTED, PANEL, STYLE, SURFACE, TEXT
 from ledger.window import CornerPicker, PricesWindow, status
 
 
@@ -840,3 +841,38 @@ def test_a_sale_found_while_the_question_is_open_is_not_paid(program, monkeypatc
     monkeypatch.setattr(QMessageBox, "question", answer_late)
     p.window.pay.click()
     assert p.window.payout_total.text() == "9 chaos"
+
+
+# Readable at 2560 x 1440 without Windows scaling
+
+
+def test_text_is_large_and_bright_enough(app):
+    assert app.font().pixelSize() >= 16
+    sizes = [int(size) for size in re.findall(r"font-size: (\d+)px", STYLE)]
+    assert sizes and min(sizes) >= app.font().pixelSize()
+    assert all(contrast(front, back) >= 7 for front in (TEXT, MUTED) for back in (PANEL, CARD, SURFACE))
+
+
+def test_rows_have_room_for_their_text(program):
+    window = program().window
+    for table in (window.tabs_table, window.sales_table, window.panel.table, window.payout_tabs):
+        assert table.verticalHeader().defaultSectionSize() >= table.fontMetrics().height() + 8
+
+
+def test_price_list_beside_the_game_shows_whole_names(program):
+    p = program()
+    p.store.data.items[0].item = replace(p.store.data.items[0].item, name="Ventor's Gamble Gold Ring")
+    p.prices.open_at(PRICES_AREA)
+    p.prices.refresh()
+    QApplication.processEvents()
+    table = p.prices.panel.table
+    assert table.columnWidth(2) >= table.sizeHintForColumn(2)
+    table.selectRow(0)
+    assert "As of 01 Jan" in p.prices.panel.stats.text()  # the column has no room there
+
+
+def test_window_is_never_larger_than_the_screen(program):
+    window = program().window
+    room = window.screen().availableSize()
+    assert window.width() <= max(room.width(), window.minimumWidth())
+    assert window.height() <= max(room.height(), window.minimumHeight())

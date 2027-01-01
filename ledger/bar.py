@@ -19,7 +19,7 @@ BUTTONS = {
     "overlay": ("Hide", "Hide: hide or show everything"),
 }
 IDLE_MS = 20_000
-WIDE = 620  # below this width, at 100%, only icons are shown
+WIDE = 715  # below this width, at 100%, only icons are shown
 
 
 class Bar(QWidget):
@@ -132,8 +132,8 @@ class Bar(QWidget):
     def _refresh(self) -> None:
         f = self._factor
         wide = self.width() >= WIDE * f
-        text_size, icon = max(round(13 * f), 9), round(18 * f)
-        self.layout().setContentsMargins(round(14 * f), round(5 * f), round(14 * f), round(7 * f))
+        text_size, icon = max(round(15 * f), 9), round(18 * f)
+        self.layout().setContentsMargins(round(14 * f), round(4 * f), round(14 * f), round(7 * f))
         self.layout().setSpacing(round(3 * f))
         self._row.setSpacing(round(5 * f))
         for action, button in self.buttons.items():

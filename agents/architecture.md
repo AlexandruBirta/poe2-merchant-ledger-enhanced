@@ -75,4 +75,5 @@ Times have a time zone. Amounts are `Decimal`. Loading checks version, tab names
 - **Errors in Qt slots** must end in `Controller.failed`, which logs only the type and place of an error.
 - **Game text is shown as plain text** (`Qt.TextFormat.PlainText`), never as HTML.
 - **Settings:** the same `Settings` object is shared by all parts, so change it in place.
-- Colours and sizes belong in `theme.py`. `COLOURS` in `overlay.py` is shared by the overlay and the Sales page.
+- Colours and sizes belong in `theme.py`. Text is 17 px (`TEXT_SIZE`), because 13 px was too small for the owner at 2560x1440 without
+  Windows scaling. After a change, draw all pages, also `small`. `COLOURS` in `overlay.py` is shared by the overlay and the Sales page.

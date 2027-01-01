@@ -122,3 +122,5 @@ Left as they are:
 - The split is in whole orbs of each currency. No rates, because that would need the internet.
 - The reminder appears only when the game comes back to the front. It uses the time of the last complete check, no screen reading.
 - Left out: the usual time until a sale, setting the tab of an `UNKNOWN` sale by hand, names of the people who share.
+- Text is 17 px instead of 13, on the bar 15, because the owner's monitor shows 2560x1440 without scaling. The price list beside the game
+  has a fixed free space, so its column "As of" moved to the chosen item. The bar keeps its size and shows words from a width of 715.

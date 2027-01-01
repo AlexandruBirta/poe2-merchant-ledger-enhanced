@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -72,8 +72,8 @@ def card(*parts: QWidget | QHBoxLayout | QFormLayout | QVBoxLayout, title: str =
     frame = QFrame()
     frame.setProperty("kind", "card")
     column = QVBoxLayout(frame)
-    column.setContentsMargins(18, 14, 18, 16)
-    column.setSpacing(8)
+    column.setContentsMargins(22, 18, 22, 20)
+    column.setSpacing(10)
     if title:
         column.addWidget(label(title, "heading"))
     for part in parts:
@@ -92,16 +92,23 @@ def row(*parts: QWidget, stretch: bool = True) -> QHBoxLayout:
 
 
 def symbol(sign: str, colour: str) -> QIcon:
-    picture = QPixmap(40, 40)
+    picture = QPixmap(56, 40)  # with a gap before the text
     picture.fill(Qt.GlobalColor.transparent)
     painter = QPainter(picture)
     font = QFont(SYMBOLS)
     font.setPixelSize(32)
     painter.setFont(font)
     painter.setPen(colour)
-    painter.drawText(picture.rect(), Qt.AlignmentFlag.AlignCenter, sign)
+    painter.drawText(0, 0, 40, 40, Qt.AlignmentFlag.AlignCenter, sign)
     painter.end()
     return QIcon(picture)
+
+
+def nav_symbol(sign: str, colour: str) -> QIcon:
+    """Yellow on the open page."""
+    icon = symbol(sign, colour)
+    icon.addPixmap(symbol(sign, YELLOW).pixmap(56, 40), QIcon.Mode.Normal, QIcon.State.On)
+    return icon
 
 
 class MainWindow(QMainWindow):
@@ -111,15 +118,15 @@ class MainWindow(QMainWindow):
         self._rebind, self._folder = rebind, folder
         self._filling = False
         self.setWindowTitle(APP_NAME)
-        self.resize(1080, 780)
-        self.setMinimumSize(900, 560)
+        self.setMinimumSize(1080, 660)
+        self.resize(QSize(1360, 980).boundedTo(self.screen().availableSize() * 0.95))
         self.pages, self.nav = QStackedWidget(), QButtonGroup(self)
         pages = self._home_page, self._items_page, self._sales_page, self._payout_page
         for page in (*pages, self._settings_page, self._help_page):
             self.pages.addWidget(page())
         self.notice = label(NOTICE, "hint")
         right = QVBoxLayout()
-        right.setContentsMargins(24, 20, 24, 12)
+        right.setContentsMargins(28, 24, 28, 14)
         right.setSpacing(12)
         right.addWidget(self.pages, 1)
         right.addWidget(self.notice)
@@ -139,17 +146,17 @@ class MainWindow(QMainWindow):
 
     def _sidebar(self) -> QWidget:
         bar = QWidget(objectName="sidebar")
-        bar.setFixedWidth(176)
+        bar.setFixedWidth(232)
         column = QVBoxLayout(bar)
         column.setContentsMargins(12, 20, 12, 16)
         column.setSpacing(4)
         name, logo = label("Merchant Ledger", "heading"), QLabel()
         name.setWordWrap(False)
-        logo.setPixmap(app_icon().pixmap(22, 22))
+        logo.setPixmap(app_icon().pixmap(28, 28))
         column.addLayout(row(logo, name))
         column.addSpacing(12)
         for number, (name, sign) in enumerate(PAGES.items()):
-            button = QPushButton(symbol(sign, TEXT), name, checkable=True)
+            button = QPushButton(nav_symbol(sign, TEXT), name, checkable=True, iconSize=QSize(28, 20))
             button.setProperty("kind", "nav")
             button.setProperty("alert", False)
             button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -313,7 +320,7 @@ class MainWindow(QMainWindow):
     def _sales_page(self) -> QWidget:
         self.sales_filter = QComboBox(accessibleName="Which sales to show")
         self.sales_filter.addItems(["All sales", "Needs a hover", "Solo", "Guild"])
-        self.sales_search = QLineEdit(placeholderText="Search item", accessibleName="Search item", maximumWidth=260)
+        self.sales_search = QLineEdit(placeholderText="Search item", accessibleName="Search item", maximumWidth=320)
         self.sales_search.setClearButtonEnabled(True)
         self.sales_filter.currentTextChanged.connect(self._filter_sales)
         self.sales_search.textChanged.connect(self._filter_sales)
@@ -404,7 +411,7 @@ class MainWindow(QMainWindow):
         for part, share in ((top, 0), (self.payout_tabs, 3), (past, 0), (self.payout_history, 2)):
             column.addWidget(part, share) if isinstance(part, QWidget) else column.addLayout(part)
         for table in (self.payout_tabs, self.payout_history):
-            table.setMinimumHeight(140)
+            table.setMinimumHeight(170)
         return _page("Payout", _scrolling(inner), stretch={1: 1})
 
     def _show_payout(self) -> None:
@@ -614,7 +621,7 @@ class MainWindow(QMainWindow):
         button = self.nav.button(list(PAGES).index("Help"))
         if button.property("alert") != alert:
             button.setProperty("alert", alert)
-            button.setIcon(symbol(PAGES["Help"], RED_TEXT if alert else TEXT))
+            button.setIcon(nav_symbol(PAGES["Help"], RED_TEXT if alert else TEXT))
             button.setToolTip("Something needs your attention" if alert else "")
             button.style().unpolish(button)
             button.style().polish(button)

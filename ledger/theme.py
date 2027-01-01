@@ -6,8 +6,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
-PANEL, CARD, SURFACE, RAISED, TEXT, MUTED = "#16181D", "#1D2026", "#262A33", "#353B48", "#E8EAED", "#A5ABB6"
+PANEL, CARD, SURFACE, RAISED, TEXT, MUTED = "#16181D", "#1D2026", "#262A33", "#353B48", "#E8EAED", "#BAC0CB"
 LINE = "#2A2E37"
+TEXT_SIZE, ROW = 17, 38  # pixels, readable at 2560x1440 without Windows scaling
 RED_TEXT = "#FF8787"
 RED, GREEN, YELLOW = "#E03131", "#40C057", "#F2C037"
 
@@ -21,31 +22,32 @@ QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QFrame[kind="card"], QFrame[kind="main card"] {{
     background: {CARD}; border: 1px solid {LINE}; border-radius: 12px; }}
 QFrame[kind="main card"] {{ border: 1px solid {YELLOW}; }}
-QLabel[kind="title"] {{ font-size: 22px; font-weight: 600; }}
-QLabel[kind="heading"] {{ font-size: 15px; font-weight: 600; }}
-QLabel[kind="value"] {{ font-size: 18px; font-weight: 600; }}
+QLabel[kind="title"] {{ font-size: 28px; font-weight: 600; }}
+QLabel[kind="heading"] {{ font-size: 20px; font-weight: 600; }}
+QLabel[kind="value"] {{ font-size: 24px; font-weight: 600; }}
 QLabel[kind="hint"] {{ color: {MUTED}; }}
-QLabel[kind="pill"] {{ border-radius: 4px; padding: 2px 8px; font-weight: 600; }}
-QToolTip {{ background: {SURFACE}; color: {TEXT}; border: 1px solid {RAISED}; padding: 4px; }}
+QLabel[kind="pill"] {{ border-radius: 5px; padding: 3px 10px; font-weight: 600; }}
+QToolTip {{ background: {SURFACE}; color: {TEXT}; border: 1px solid {RAISED}; padding: 6px; }}
 QPushButton, QComboBox, QLineEdit, QSpinBox {{
-    background: {SURFACE}; border: 1px solid {RAISED}; border-radius: 6px; padding: 0 12px; min-height: 30px; }}
+    background: {SURFACE}; border: 1px solid {RAISED}; border-radius: 7px; padding: 0 14px; min-height: 38px; }}
 QKeySequenceEdit {{ background: transparent; border: none; }}
 QPushButton:hover, QComboBox:hover, QSpinBox:hover, QLineEdit:hover {{ background: {RAISED}; }}
 QPushButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QTableWidget:focus {{ border-color: {YELLOW}; }}
-QComboBox {{ padding-right: 26px; }}
-QComboBox::drop-down {{ border: none; width: 26px; }}
-QComboBox::down-arrow {{ image: url("{ASSETS}/down.png"); width: 12px; height: 12px; }}
-QSpinBox::up-button, QSpinBox::down-button {{ background: transparent; border: none; width: 26px; }}
+QSpinBox {{ min-height: 35px; }}
+QComboBox {{ padding-right: 32px; }}
+QComboBox::drop-down {{ border: none; width: 32px; }}
+QComboBox::down-arrow {{ image: url("{ASSETS}/down.png"); width: 14px; height: 14px; }}
+QSpinBox::up-button, QSpinBox::down-button {{ background: transparent; border: none; width: 32px; }}
 QSpinBox::up-button {{ subcontrol-position: top right; margin-top: 2px; }}
 QSpinBox::down-button {{ subcontrol-position: bottom right; margin-bottom: 2px; }}
-QSpinBox::up-arrow {{ image: url("{ASSETS}/up.png"); width: 12px; height: 12px; }}
-QSpinBox::down-arrow {{ image: url("{ASSETS}/down.png"); width: 12px; height: 12px; }}
-QGroupBox {{ border: none; margin-top: 26px; font-weight: 600; }}
+QSpinBox::up-arrow {{ image: url("{ASSETS}/up.png"); width: 14px; height: 14px; }}
+QSpinBox::down-arrow {{ image: url("{ASSETS}/down.png"); width: 14px; height: 14px; }}
+QGroupBox {{ border: none; margin-top: 34px; font-weight: 600; }}
 QGroupBox::title {{ subcontrol-origin: margin; left: 0; }}
 QPushButton[kind="nav"] {{
-    background: transparent; border: 1px solid transparent; border-radius: 8px; min-height: 36px; text-align: left; }}
+    background: transparent; border: 1px solid transparent; border-radius: 8px; min-height: 46px; text-align: left; }}
 QPushButton[kind="nav"]:hover {{ background: {SURFACE}; }}
-QPushButton[kind="nav"]:checked {{ background: {RAISED}; }}
+QPushButton[kind="nav"]:checked {{ background: {RAISED}; font-weight: 600; }}
 QPushButton[kind="nav"]:focus {{ border-color: {YELLOW}; }}
 QPushButton[alert="true"] {{ color: {RED_TEXT}; }}
 QPushButton:disabled {{ color: {MUTED}; background: transparent; }}
@@ -55,15 +57,16 @@ QTableWidget {{
     padding: 6px; selection-background-color: {RAISED}; selection-color: {TEXT}; }}
 QTableWidget::item {{ padding: 0 8px; }}
 QHeaderView {{ background: transparent; }}
-QHeaderView::section {{ background: {CARD}; color: {MUTED}; border: none; padding: 6px 11px; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {MUTED}; border-radius: 4px; }}
+QHeaderView::section {{ background: {CARD}; color: {MUTED}; border: none; padding: 8px 11px; }}
+QCheckBox {{ spacing: 10px; }}
+QCheckBox::indicator {{ width: 20px; height: 20px; border: 1px solid {MUTED}; border-radius: 4px; }}
 QCheckBox::indicator:checked {{ background: {GREEN}; border-color: {GREEN}; image: url("{ASSETS}/tick.png"); }}
 QScrollBar:vertical {{ background: transparent; width: 16px; margin-left: 6px; }}
 QScrollBar::handle:vertical {{ background: {RAISED}; border-radius: 5px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
     background: none; height: 0; }}
 QMenu {{ background: {SURFACE}; border: 1px solid {RAISED}; }}
-QMenu::item {{ padding: 6px 24px; }}
+QMenu::item {{ padding: 8px 28px; }}
 QMenu::item:selected {{ background: {RAISED}; }}
 """
 
@@ -72,7 +75,7 @@ def apply_dark(app: QApplication) -> None:
     app.styleHints().setColorScheme(Qt.ColorScheme.Dark)  # dark title bars
     app.setStyle("Fusion")
     font = QFont("Segoe UI")
-    font.setPixelSize(13)
+    font.setPixelSize(TEXT_SIZE)
     app.setFont(font)
     palette = QPalette()
     for role, colour in (

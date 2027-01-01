@@ -130,6 +130,7 @@ You can change keys, colours and sizes in **Settings**. The keys work only while
 - Drag the bar by its left edge, resize it at its lower right corner. Double-click it to open the window.
 - A message ends with `...`? Put the mouse on the bar to read all of it.
 - When nothing is being recorded, the bar hides after 20 seconds without use. Any of the keys brings it back.
+- Choose an item in the price list to see its stats and when it was last seen.
 - The price list can stand on any monitor. If your monitors change, it returns to its normal place.
 
 </details>

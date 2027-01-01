@@ -2,7 +2,7 @@
 
 ## State
 
-Version 1.1.0, 1 January 2027. 790 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
+Version 1.1.0, 1 January 2027. 795 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
 and the saved data was checked: no gaps, overlaps or wrong sizes. The first new sale got the right label by name
 and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new sale, and everything new in 1.1.0.
 
@@ -14,7 +14,7 @@ and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new s
 3. **Second review:** tolerance for misread rows, removed tabs, damaged files, new window with a sidebar.
 4. **Final review:** equal offers in one tab, polished window, unused code removed, short README.
 5. **First real use (1.0.1, 1.0.2):** large weapons and staves, the first F10 after changing the tab, the game's tab list.
-6. **Daily use (1.1.0):** new price with one copy, payout page, reminder, days listed, sales as a table, start with Windows.
+6. **Daily use (1.1.0):** new price with one copy, payout page, reminder, days listed, sales as a table, start with Windows, larger text.
 
 Wishes of the owner that shaped it: red until copied, then green; each new recording starts red; success only when all items are green;
 works without setup for 2560x1440; default look that can be changed; everything as simple as possible.

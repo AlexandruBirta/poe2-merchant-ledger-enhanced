@@ -100,3 +100,11 @@ def test_a_shortened_message_can_be_read_in_full(bar):
     assert not bar.message_fits() and bar.toolTip() == bar.text
     bar.set_progress("Done", 0, 0, 0, None)
     assert bar.message_fits() and bar.toolTip() == ""
+
+
+def test_text_is_large_and_every_button_fits(bar):
+    bar.set_progress("Solo 7: 17 of 50", 17, 50, 9, "all")
+    QApplication.processEvents()
+    assert bar.buttons["record_all"].fontInfo().pixelSize() >= 15
+    assert all(b.text() and b.width() >= b.sizeHint().width() for b in bar.buttons.values())
+    assert bar.buttons["overlay"].geometry().right() <= bar.width() - 14
