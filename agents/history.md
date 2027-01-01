@@ -2,8 +2,8 @@
 
 ## State
 
-Version 1.0.0, 1 January 2027, first public release. 735 tests. **Not yet used for a full round in the real game.** Readers were built
-and tested with screenshots, so the first reports from real use matter most.
+Version 1.0.1, 1 January 2027. 739 tests. First used in the real game on that day, **not yet for a full round**. Readers were built and
+tested with screenshots, so reports from real use matter most.
 
 ## How it got here
 
@@ -27,6 +27,7 @@ works without setup for 2560x1440; default look that can be changed; everything 
 | A sold item came back when a lookalike was put in its slot | Check if the place is taken before correcting a pairing |
 | Dark popups looked like empty slots and faked sales | Refuse what is not clearly an item or clearly empty |
 | A copied text with 20,000 digits blocked the app for seconds | Patterns on copied text need a fixed start (`(?<![\d.])`) |
+| Tabs with large weapons were refused with "Move the mouse off the grid", and a 1x4 staff became 1x3 and 1x1 (1.0.1) | Early pictures had only small items. An unbroken grid line is no proof of a border |
 | One Ctrl+C was read several times | Ignore repeated notices before reading |
 
 ## Known limits, left on purpose
@@ -38,6 +39,8 @@ works without setup for 2560x1440; default look that can be changed; everything 
 - "Set a new starting point" is lost if the app closes before the next check. "Mark as not sold" has no undo.
 - With about 5,000 items a copy takes about half a second to save.
 - No automatic build on GitHub: it is unknown whether its Windows machines have text recognition.
+
+- An item is still split if no art at all crosses into one of its rows or columns. None seen so far.
 
 ## Open
 

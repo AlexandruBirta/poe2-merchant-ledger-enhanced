@@ -15,7 +15,8 @@ from ledger.ocr import PanelNotOpen, ReadError, read_lines
 GRID_X, GRID_Y, PITCH, CELLS = 23, 216, 70, 12
 SAME_ICON = 6.0
 EMPTY_MAX = 1.5  # an empty slot differs by 0, a dark popup by 2.5 or more, items by 14 or more
-BORDER_MIN = 0.92  # measured: borders 0.95 or more; lines seen through one item 0.77 or less, more for narrow items
+BORDER_MIN = 0.92  # borders have 0.95 or more; less means that art lies over the line
+CROSSING_MIN = 4  # pixels of art on both sides of a line; measured: 0 between two items, 6 or more in a staff
 STRIP_X, STRIP_RIGHT, STRIP_Y, STRIP_BOTTOM = 57, 880, 178, 208
 MAX_ITEM = (2, 4)
 COVERED = "Move the mouse off the grid"
@@ -152,15 +153,8 @@ def read_grid(window: Image.Image, empty_slot: bytes | None = None) -> tuple[Gri
     _check_border(pixels)
     empty = empty_picture(empty_slot)
     used = {(c, r) for c in range(CELLS) for r in range(CELLS) if _is_used(pixels, c, r, empty)}
-    light = pixels.sum(axis=2)
-    items, seen = [], set()
-    for row in range(CELLS):
-        for col in range(CELLS):
-            if (col, row) in used and (col, row) not in seen:
-                group = _joined(light, used, (col, row))
-                seen |= group
-                items.append(_item(window, group))
-    return tuple(items)
+    items = [_item(window, group, used) for group in _groups(pixels, used)]
+    return tuple(sorted(items, key=lambda i: (i.row, i.col)))
 
 
 def has_unclear_borders(window: Image.Image, empty_slot: bytes | None) -> bool:
@@ -252,7 +246,33 @@ def _is_used(pixels: np.ndarray, col: int, row: int, empty: np.ndarray) -> bool:
     return True
 
 
-def _joined(light: np.ndarray, used: set[tuple[int, int]], start: tuple[int, int]) -> set[tuple[int, int]]:
+def _groups(pixels: np.ndarray, used: set[tuple[int, int]]) -> list[set[tuple[int, int]]]:
+    """The slots of each item.
+
+    The game draws its grid over every item, so an unbroken line proves nothing: a corner without art looks like a slot
+    of its own. Only art that crosses a line joins two slots. Items are rectangles, which gives the corners.
+    """
+    light = pixels.sum(axis=2)
+    groups: list[set[tuple[int, int]]] = []
+    for start in used:
+        if any(start in group for group in groups):
+            continue
+        group = _rectangle(_joined(pixels, light, used, start))
+        while touching := [g for g in groups if g & group]:
+            groups = [g for g in groups if g not in touching]
+            group = _rectangle(group.union(*touching))
+        groups.append(group)
+    return groups
+
+
+def _rectangle(group: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    cols, rows = [c for c, _ in group], [r for _, r in group]
+    return {(c, r) for c in range(min(cols), max(cols) + 1) for r in range(min(rows), max(rows) + 1)}
+
+
+def _joined(
+    pixels: np.ndarray, light: np.ndarray, used: set[tuple[int, int]], start: tuple[int, int]
+) -> set[tuple[int, int]]:
     group, todo = {start}, [start]
     while todo:
         col, row = todo.pop()
@@ -262,17 +282,37 @@ def _joined(light: np.ndarray, used: set[tuple[int, int]], start: tuple[int, int
             ((col, row - 1), (col, row), True),
             ((col, row + 1), (col, row + 1), True),
         ):
-            if near in used and near not in group and line_share(light, *edge, across) < BORDER_MIN:
+            if near not in used or near in group:
+                continue
+            if line_share(light, *edge, across) < BORDER_MIN or (across and _art_crosses(pixels, *edge)):
                 group.add(near)
                 todo.append(near)
     return group
 
 
-def _item(window: Image.Image, group: set[tuple[int, int]]) -> GridItem:
+def _art_crosses(pixels: np.ndarray, col: int, row: int) -> bool:
+    """Does art go on below the line at the top of a slot?
+
+    A dark staff is as bright as the line and does not break it. Only for lines across: side by side, two items can
+    touch, and an item two slots wide has other lines that join it.
+    """
+    x, y = GRID_X + col * PITCH, GRID_Y + row * PITCH
+    band = pixels[y - 6 : y + 7, x + 3 : x + 67]
+    art = np.abs(band - np.median(band, axis=1, keepdims=True)).sum(axis=2) > 24
+    for at in (4, 5, 6):  # as in line_share
+        above, below = art[at - 2], art[at + 3].copy()
+        below[1:] |= art[at + 3][:-1]  # art may lean by a pixel
+        below[:-1] |= art[at + 3][1:]
+        if (above & below).sum() >= CROSSING_MIN:
+            return True
+    return False
+
+
+def _item(window: Image.Image, group: set[tuple[int, int]], used: set[tuple[int, int]]) -> GridItem:
     cols, rows = [c for c, _ in group], [r for _, r in group]
     col, row = min(cols), min(rows)
     w, h = max(cols) - col + 1, max(rows) - row + 1
-    if w * h != len(group) or w > MAX_ITEM[0] or h > MAX_ITEM[1]:
+    if not group <= used or w > MAX_ITEM[0] or h > MAX_ITEM[1]:
         raise ReadError(COVERED)
     x, y = GRID_X + col * PITCH, GRID_Y + row * PITCH
     picture = window.crop((x + 3, y + 3, x + w * PITCH - 3, y + h * PITCH - 3)).resize((32, 32), Image.Resampling.BOX)

@@ -47,6 +47,16 @@ def img_f():
 
 
 @pytest.fixture
+def img_weapons():
+    return _image("merchant-guild2-weapons.png")
+
+
+@pytest.fixture
+def img_armours():
+    return _image("merchant-solo3-weapons.png")
+
+
+@pytest.fixture
 def img_solo7(img_b, img_e):
     img_b.paste(img_e.crop((0, 0, img_e.width, 212)), (0, 0))
     return img_b

@@ -106,3 +106,35 @@ def test_translucent_popup_over_empty_slots_is_not_empty(img_b):
 def test_no_merchant():
     with pytest.raises(PanelNotOpen, match="Open a merchant tab first"):
         read_tab(Image.new("RGB", (2560, 1440)))
+
+
+GUILD2 = [(col, 0, 2, 3) for col in range(0, 12, 2)] + [(col, 3, 2, 3) for col in range(2, 12, 2)]
+GUILD2 += [(col, 9, 1, 3) for col in range(5)]
+SOLO3 = [(col, 0, 2, 3) for col in range(0, 12, 2)] + [(col, 3, 2, 3) for col in range(0, 8, 2)]
+
+
+def shapes(items):
+    return [(i.col, i.row, i.w, i.h) for i in items]
+
+
+@pytest.mark.parametrize("image,name,expected", [("img_weapons", "Guild 2", GUILD2), ("img_armours", "Solo 3", SOLO3)])
+def test_large_items_with_empty_corners(image, name, expected, request):
+    """The game draws its grid over every item, so a corner without art looks like a slot of its own."""
+    found = read_tab(request.getfixturevalue(image))
+    assert (found.name, shapes(found.items)) == (name, expected)
+
+
+def test_dark_staff_as_bright_as_the_grid_line(img_weapons):
+    """Its art does not break the line, but it goes on below it."""
+    for row, clean in ((10, 5), (11, 60)):  # draw the line of a place without art over the whole slot
+        x, y = 23 + 4 * 70, 216 + row * 70
+        line = img_weapons.crop((x + clean, y - 2, x + clean + 1, y + 1))
+        img_weapons.paste(line.resize((64, 3)), (x + 3, y - 2))
+    assert shapes(read_grid(img_weapons)) == GUILD2
+
+
+def test_item_shape_with_an_empty_slot_is_refused(img_weapons):
+    empty = img_weapons.crop((23, 216 + 4 * 70, 23 + 70, 216 + 5 * 70))
+    img_weapons.paste(empty, (23, 216))  # a corner of the first weapon
+    with pytest.raises(ReadError, match="Move the mouse off the grid"):
+        read_grid(img_weapons)

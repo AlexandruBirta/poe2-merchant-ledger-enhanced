@@ -97,3 +97,11 @@ Left as they are:
 - "Set a new starting point" is not stored. The question says to press the check key before closing the app.
 - `Intake._accept` is long. Random tests cover its present form, so it was not split right before the release.
 - No automatic build on GitHub: the tests need Windows text recognition, which was not tried on GitHub's machines.
+
+## 1.0.1: large items
+
+- Replaces the border rule of task 4. The game draws its grid over every item, so a line that looks like a border proves nothing. Slots
+  are joined when art crosses a line, and joined slots are completed to a rectangle. Cost if wrong: an item is split or joined, visible
+  as a wrong red outline.
+- Art on both sides of an unbroken line also joins two slots, only one above the other. Measured on all pictures: 0 px between two
+  items, 6 px or more in a staff, limit 4. Side by side two items can touch (3 px), so the rule is not used there.

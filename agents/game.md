@@ -10,7 +10,10 @@ at the top of `tabs.py`, `history.py` and `layout.py`. Measure again before you 
   to right. The owner named the tabs this way for this app.
 - Empty slots all look the same (difference below 1.5). Items stand on a coloured background, a popup does not. That is how a covered
   grid is refused.
-- Two items side by side have a bright line between them, one big item does not (`BORDER_MIN` 0.92).
+- The game draws its grid lines over **every** slot, also inside one big item. An unbroken line therefore proves nothing. Only art that
+  crosses a line joins two slots (`BORDER_MIN` 0.92, `CROSSING_MIN` 4), and items are always rectangles, which adds corners without art.
+- A dark staff is as bright as the line and does not break it, so the reader also looks for art on both sides of a line across. Not for
+  lines between items side by side: those can touch.
 - Equal icons do not mean equal items. Only the copied text does.
 - **Highlight Items** or a brightness change makes every icon differ. This is refused, otherwise a whole tab would look sold.
 
