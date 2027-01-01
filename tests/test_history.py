@@ -1,10 +1,10 @@
 from decimal import Decimal
 
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from ledger.history import PanelNotOpen, ReadError, read_history
-from ledger.items import canonical
+from ledger.items import Price, canonical
 
 NAMES_A = ["Cremating Amethyst Ring of the Bear", "Flaring Amethyst Ring of the Tempest", "Ventor's Gamble Gold Ring",
   "Armageddon Bliss Sapphire", "Glyph Scar Sapphire", "Surefooted Sigil Jade Amulet", "Greymake Brimmed Helm",
@@ -97,3 +97,23 @@ def test_search_text_marks_filtered(img_a):
 def test_no_history_panel():
     with pytest.raises(PanelNotOpen, match="Open Sales History first"):
         read_history(Image.new("RGB", (2551, 1438)))
+
+
+def test_damaged_currency_name_is_not_a_price(img_a):
+    """Seen in a live test: "Chaos Orb" was once read as "Aoc N" and stored like that."""
+    row = next(r for r in read_history(img_a).rows if r.name.startswith("GLYPH"))
+    for right in (1094, 1106, 1120, 1135):
+        damaged = img_a.copy()
+        ImageDraw.Draw(damaged).rectangle((1074, row.price_y - 8, right, row.price_y + 26), fill=(12, 12, 12))
+        price = next(r for r in read_history(damaged).rows if r.name == row.name).price
+        assert price is None or price == row.price
+
+
+def test_rare_currency_is_read(img_a):
+    row = next(r for r in read_history(img_a).rows if r.name.startswith("GLYPH"))
+    draw = ImageDraw.Draw(img_a)
+    draw.rectangle((1074, row.price_y - 8, 1400, row.price_y + 26), fill=(12, 12, 12))
+    font = ImageFont.truetype("C:/Windows/Fonts/georgia.ttf", 23)
+    draw.text((1077, row.price_y - 5), "ORB OF ALCHEMY", font=font, fill=(200, 200, 200))
+    price = next(r for r in read_history(img_a).rows if r.name == row.name).price
+    assert price == Price(Decimal(10), "Orb Of Alchemy")

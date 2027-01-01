@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 from decimal import Decimal
+from difflib import SequenceMatcher
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -115,7 +116,14 @@ def _price(window: Image.Image, lines: list[Line], y: int) -> Price | None:
     if start is None:
         return None
     currency = " ".join(text for text, _ in words[start:])
-    known = next((c for c in CURRENCIES.values() if canonical(c) in canonical(currency)), None)
+    known = _currency(currency)
+    if known is None:
+        # A rare currency, or a misread name: it counts only if it reads the same alone and resembles no common one.
+        alone = window.crop((words[start][1] - 6, y - 6, LIST[2], y + 24))
+        again = " ".join(line.text for line in read_lines(alone, 3))
+        known = _currency(again)
+        if known is None and (canonical(again) != canonical(currency) or _resembles_common(currency)):
+            return None
     # The orb picture between amount and name confuses the text recognition, so the amount is also read alone.
     # Every reading that finds an amount must find the same one.
     amounts = {_amount(" ".join(text for text, _ in words[:start]))}
@@ -124,6 +132,14 @@ def _price(window: Image.Image, lines: list[Line], y: int) -> Price | None:
         amounts.add(_amount(" ".join(line.text for line in read_lines(ImageOps.expand(alone, 12, (12, 10, 8)), zoom))))
     amounts.discard(None)
     return Price(amounts.pop(), known or currency.title()) if len(amounts) == 1 else None
+
+
+def _currency(text: str) -> str | None:
+    return next((c for c in CURRENCIES.values() if canonical(c) in canonical(text)), None)
+
+
+def _resembles_common(text: str) -> bool:
+    return any(SequenceMatcher(None, text.upper(), c.upper()).ratio() > 0.7 for c in CURRENCIES.values())
 
 
 def _amount(text: str) -> Decimal | None:
