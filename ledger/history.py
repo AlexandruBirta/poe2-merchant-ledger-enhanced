@@ -10,11 +10,21 @@ from PIL import Image, ImageOps
 from ledger.items import CURRENCIES, Price, canonical
 from ledger.ocr import Line, ReadError, read_lines
 
-__all__ = ["HistoryPage", "PanelNotOpen", "ReadError", "Row", "read_history"]
+__all__ = [
+    "HistoryPage",
+    "PanelNotOpen",
+    "Popup",
+    "ReadError",
+    "Row",
+    "read_history",
+    "read_popup",
+    "stats_agree",
+]
 
 LIST = (903, 80, 1523, 1155)
 NAME_X = 1004
-ROW_PITCH = 94
+ROW_PITCH = 93.65
+PRICE_BELOW = 40
 CUT_X = 1472
 SEARCH = (1110, 1162, 1395, 1198)
 BAR_X, BAR_TOP, BAR_BOTTOM = 1548, 88, 1148
@@ -46,23 +56,26 @@ class HistoryPage:
     offset: float  # estimated number of rows above the first one
 
 
+@dataclass(frozen=True)
+class Popup:
+    name: str
+    lines: tuple[str, ...]
+    stat_lines: tuple[str, ...]
+
+
 def read_history(window: Image.Image) -> HistoryPage:
     left, top, right, bottom = LIST
     marks = [(canonical(line.text), line.y + top) for line in read_lines(window.crop((left, top, NAME_X - 8, bottom)))]
-    sold = [y for text, y in marks if text.startswith("S01D")]
-    paid = [y for text, y in marks if text.startswith("F0R")]
-    if not sold and not paid:
+    # The name line of a row: where SOLD: is, or 40 px above FOR:.
+    found = [y for text, y in marks if text.startswith("S01D")]
+    found += [y - PRICE_BELOW for text, y in marks if text.startswith("F0R") and y - PRICE_BELOW >= top]
+    if not found:
         raise PanelNotOpen("Open Sales History first")
     lines = [_moved(line, NAME_X - 6, top) for line in read_lines(window.crop((NAME_X - 6, top, right, bottom)))]
-    rows = []
-    for y in sold:
-        price_y = next((p for p in paid if 30 <= p - y <= 52), None)
-        if price_y is not None:
-            rows.append(_row(window, lines, y, price_y))
     at_top, at_end, offset, has_bar = _scrollbar(window)
-    _check_complete(rows, has_bar)
+    rows = tuple(_row(window, lines, y) for y in _row_places(found, has_bar))
     filtered = not any("SEARCHHERE" in re.sub(r"\W", "", x.text.upper()) for x in read_lines(window.crop(SEARCH)))
-    return HistoryPage(tuple(rows), filtered, at_top, at_end, offset)
+    return HistoryPage(rows, filtered, at_top, at_end, offset)
 
 
 def _moved(line: Line, x: int, y: int) -> Line:
@@ -70,9 +83,20 @@ def _moved(line: Line, x: int, y: int) -> Line:
     return Line(line.text, line.x + x, line.y + y, line.right + x, line.bottom + y, words)
 
 
-def _row(window: Image.Image, lines: list[Line], y: int, price_y: int) -> Row:
+def _row_places(found: list[int], has_bar: bool) -> list[int]:
+    """Name line of every row that is fully visible. Rows hidden by a popup must never look like a shorter list."""
+    first = min(found)
+    if any(abs((y - first + ROW_PITCH / 2) % ROW_PITCH - ROW_PITCH / 2) > 7 for y in found):
+        raise ReadError("Move the mouse off the list")
+    places = [first + n * ROW_PITCH for n in range(-12, 13)]
+    last = LIST[3] if has_bar else max(found) + 10
+    return [round(y) for y in places if LIST[1] + 2 <= y <= last and y + PRICE_BELOW + 20 <= LIST[3]]
+
+
+def _row(window: Image.Image, lines: list[Line], y: int) -> Row:
     name = next((line for line in lines if abs(line.y - y) <= 12 and line.x <= NAME_X + 20), None)
-    if name is None:
+    price_y = y + PRICE_BELOW
+    if name is None or not any(abs(line.y - price_y) <= 12 for line in lines):
         raise ReadError("Move the mouse off the list")
     maybe_cut = name.right >= CUT_X
     text = re.sub(r"[\s.\u2026]+$", "", name.text) if maybe_cut else name.text
@@ -117,9 +141,57 @@ def _scrollbar(window: Image.Image) -> tuple[bool, bool, float, bool]:
     return first <= 6, track - 1 - last <= 6, offset, True
 
 
-def _check_complete(rows: list[Row], has_bar: bool) -> None:
-    """A popup over the list hides rows, which must never look like a shorter list."""
-    gaps = [b.y - a.y for a, b in zip(rows, rows[1:], strict=False)]
-    reaches_ends = bool(rows) and (rows[0].y < LIST[1] + ROW_PITCH + 30) and (rows[-1].y > LIST[3] - 2 * ROW_PITCH)
-    if any(abs(gap - ROW_PITCH) > 8 for gap in gaps) or not rows or (has_bar and not reaches_ends):
-        raise ReadError("Move the mouse off the list")
+def read_popup(window: Image.Image, name: str, maybe_cut: bool) -> Popup | None:
+    """The hover popup of this item. The dimmed list behind it is removed by its lower brightness."""
+    pixels = np.asarray(window, dtype=np.uint8)
+    bright = pixels.max(axis=2) >= 135
+    lines = read_lines(Image.fromarray(np.where(bright, 0, 255).astype(np.uint8)))
+    wanted, best = canonical(name), None
+    for line in lines:
+        second = [x for x in lines if 15 <= x.y - line.y <= 45 and abs(_centre(x) - _centre(line)) <= 12][:1]
+        for header in ([line], [line, *second]):
+            text = " ".join(part.text for part in header)
+            matches = canonical(text).startswith(wanted) if maybe_cut else canonical(text) == wanted
+            if not matches or abs(line.x - NAME_X) <= 20:
+                continue
+            below = [x for x in lines if x.y > header[-1].bottom - 4 and abs(_centre(x) - _centre(line)) <= 12]
+            if below and (best is None or len(below) > len(best[1])):
+                best = (text, below)
+    if best is None:
+        return None
+    text, below = best
+    return Popup(text, tuple(x.text for x in below), tuple(x.text for x in below if _is_stat(x, pixels, bright)))
+
+
+def stats_agree(stats: tuple[str, ...], popup: Popup) -> bool:
+    """All stats are the same. The game may wrap long ones and adds up equal kinds."""
+    return _agree(stats, popup) or _agree(_added_up(stats), popup)
+
+
+def _centre(line: Line) -> float:
+    return (line.x + line.right) / 2
+
+
+def _is_stat(line: Line, pixels: np.ndarray, bright: np.ndarray) -> bool:
+    box = np.s_[line.y : line.bottom, line.x : line.right]
+    if not bright[box].any() or len(re.findall(r"[A-Za-z]", line.text)) < 4:
+        return False
+    red, _, blue = pixels[box][bright[box]].mean(axis=0)
+    return blue > 200 and red < 170 and not canonical(line.text).startswith(canonical("Grants Skill"))
+
+
+def _agree(stats: tuple[str, ...], popup: Popup) -> bool:
+    shown = "".join(map(canonical, popup.lines))
+    known = [canonical(s) for s in stats]
+    in_popup = all(re.search(r"(?<![0-9.])" + re.escape(s), shown) for s in known)
+    # A wrapped stat continues on the next line, so lines are compared with the stats they can be part of.
+    return in_popup and all(any(canonical(line) in s for s in known) for line in popup.stat_lines)
+
+
+def _added_up(stats: tuple[str, ...]) -> tuple[str, ...]:
+    sums: dict[str, Decimal] = {}
+    for stat in stats:
+        numbers = re.findall(r"\d+(?:\.\d+)?", stat)
+        kind = re.sub(r"\d+(?:\.\d+)?", "#", stat, count=1) if len(numbers) == 1 else stat
+        sums[kind] = sums.get(kind, Decimal(0)) + (Decimal(numbers[0]) if len(numbers) == 1 else 0)
+    return tuple(kind.replace("#", str(total), 1) for kind, total in sums.items())

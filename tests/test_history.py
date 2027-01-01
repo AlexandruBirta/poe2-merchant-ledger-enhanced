@@ -61,9 +61,25 @@ def test_row_positions(img_a):
     assert 98 <= first.y <= 108 and 138 <= first.price_y <= 148 and 1440 <= first.name_right <= 1452
 
 
-def test_scrolled_mid_row(img_a):
-    img_a.paste(img_a.crop((903, 130, 1523, 1155)), (903, 80))
-    assert names(read_history(img_a)) == expected(NAMES_A[1:])
+def scroll(image, by):
+    """The same list, endless and scrolled down. Ten rows are 936 px high."""
+    ten_rows = image.crop((903, 80, 1523, 1016))
+    endless = Image.new("RGB", (620, 3 * 936))
+    for n in range(3):
+        endless.paste(ten_rows, (0, n * 936))
+    image.paste(endless.crop((0, by, 620, by + 1075)), (903, 80))
+
+
+@pytest.mark.parametrize("image,texts,prices", [("img_a", NAMES_A, PRICES_A), ("img_b", NAMES_B, PRICES_B)])
+@pytest.mark.parametrize("by", [0, 9, 18, 27, 36, 45, 54, 63, 72, 81, 90])
+def test_scrolled_to_any_position(image, texts, prices, by, request):
+    window = request.getfixturevalue(image)
+    scroll(window, by)
+    page = read_history(window)
+    first = 0 if by <= 18 else 1
+    assert len(page.rows) >= 10
+    assert names(page) == expected((texts[:10] * 2)[first : first + len(page.rows)])
+    assert [(r.price.amount, r.price.currency) for r in page.rows] == (prices[:10] * 2)[first : first + len(page.rows)]
 
 
 @pytest.mark.parametrize("top", [300, 620, 60])
