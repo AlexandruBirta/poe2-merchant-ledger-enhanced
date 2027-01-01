@@ -1,0 +1,88 @@
+import os
+from decimal import Decimal
+
+import pytest
+from helpers import at, icon, item
+
+from ledger.items import Price
+from ledger.store import Round, Sale, Store, StoredItem, StoreError, Tab
+
+
+def filled(path):
+    store = Store(path)
+    store.data.tabs.append(Tab(1, "Guild 3", "GUILD", at(0), False, False))
+    place = {"tab_id": 1, "tab_name": "Guild 3", "group": "GUILD", "row": 0, "w": 1, "h": 1, "icon": icon(9)}
+    times = {"last_seen": at(0), "gone_at": None, "state": "present"}
+    store.data.items += [
+        StoredItem(id=2, col=0, item=item(), recorded_at=at(1), **place, **times),
+        StoredItem(id=3, col=1, item=None, recorded_at=None, **place, **times),
+    ]
+    price = Price(Decimal("1.5"), "Divine Orb")
+    store.data.sales.append(
+        Sale(4, "Glyph Scar Sapphire", False, price, False, True, at(2), "Guild 3", "GUILD", 2, "why", False, True)
+    )
+    store.data.round = Round("all", at(0))
+    store.save()
+    return store
+
+
+def test_round_trip(tmp_path):
+    store = filled(tmp_path / "data.json")
+    again = Store(tmp_path / "data.json")
+    assert again.data == store.data
+    assert again.next_id() == 5
+
+
+def test_missing_file_starts_empty(tmp_path):
+    store = Store(tmp_path / "new" / "data.json")
+    assert (store.data.tabs, store.data.items, store.data.sales, store.data.round) == ([], [], [], None)
+    store.save()
+    assert (tmp_path / "new" / "data.json").exists()
+
+
+def test_interrupted_save_keeps_old_data(tmp_path, monkeypatch):
+    store = filled(tmp_path / "data.json")
+    store.data.items.clear()
+
+    def fail(*_):
+        raise OSError("power cut")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        store.save()
+    assert len(Store(tmp_path / "data.json").data.items) == 2
+
+
+def test_damaged_file_uses_backup(tmp_path):
+    path = tmp_path / "data.json"
+    filled(path).save()  # the second save creates the backup
+    path.write_text(path.read_text("utf-8")[:200], "utf-8")
+    assert len(Store(path).data.items) == 2
+
+
+def test_saving_after_damage_keeps_the_good_backup(tmp_path):
+    path = tmp_path / "data.json"
+    filled(path).save()
+    path.write_text("{", "utf-8")
+    store = Store(path)
+    store.save()
+    path.write_text("{", "utf-8")
+    assert len(Store(path).data.items) == 2
+
+
+def test_both_damaged_is_an_error(tmp_path):
+    path = tmp_path / "data.json"
+    filled(path).save()
+    path.write_text("{", "utf-8")
+    path.with_name("data.json.bak").write_text("[]", "utf-8")
+    with pytest.raises(StoreError):
+        Store(path)
+    assert path.read_text("utf-8") == "{"
+
+
+def test_archive_starts_fresh(tmp_path):
+    store = filled(tmp_path / "data.json")
+    old = store.archive(at(0))
+    assert old.exists() and "2027-01-01" in old.name
+    assert store.data.items == [] and Store(tmp_path / "data.json").data.items == []
+    assert store.archive(at(0)) != old  # twice on one day keeps both
