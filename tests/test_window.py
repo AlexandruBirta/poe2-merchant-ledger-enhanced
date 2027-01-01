@@ -1,8 +1,10 @@
 import logging
+import re
 import sys
 import time
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from helpers import at, full_screen, item
@@ -10,15 +12,26 @@ from PIL import Image
 from PySide6.QtCore import QEvent, QLockFile, QPointF, Qt
 from PySide6.QtGui import QColor, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QColorDialog, QComboBox, QLineEdit, QMessageBox, QPushButton, QTableWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QColorDialog,
+    QComboBox,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QTableWidget,
+)
 
-from ledger import NOTICE
+from ledger import NOTICE, __version__
 from ledger.__main__ import App, main, set_up_log
 from ledger.app import Health
 from ledger.items import Price
 from ledger.layout import Rect
+from ledger.overlay import COLOURS
 from ledger.settings import GREEN, RED, load
 from ledger.store import Sale, Store, StoredItem, StoreError, Tab
+from ledger.theme import STYLE
 from ledger.window import CornerPicker, PricesWindow, status
 
 
@@ -221,7 +234,7 @@ def test_new_league(program, monkeypatch, tmp_path, answer, left):
 def test_look_is_changed_saved_and_reset(program, tmp_path):
     p = program()
     p.window.look_fields["red"].opacity.setValue(60)
-    p.window.look_fields["green"].style.setCurrentText("Border")
+    p.window.look_fields["green"].shape.setCurrentText("Border")
     p.window.label_seconds.setValue(30)
     saved = load(tmp_path / "settings.json")
     assert (saved.red.opacity, saved.green.style, saved.label_seconds) == (60, "border", 30)
@@ -637,3 +650,54 @@ def test_any_error_at_the_start_is_shown(app, tmp_path, monkeypatch):
     assert main(tmp_path) == 1
     assert "RuntimeError" in shown[0]
     assert QLockFile(str(tmp_path / "lock")).tryLock(0)
+
+
+# Look
+
+
+def test_nothing_is_framed_at_the_start(program):
+    """The yellow frame is for the keyboard. Shown on a page button it looks like a warning."""
+    window = program().window
+    window.show()
+    window.activateWindow()
+    QApplication.processEvents()
+    assert window.focusWidget() not in window.nav.buttons()
+    window.nav.button(1).click()
+    assert window.focusWidget() not in window.nav.buttons()
+
+
+def test_sales_have_the_same_labels_as_in_the_game(program):
+    window = program().window
+    window.show()
+    window.open_page("Sales")
+    window.refresh()
+    QApplication.processEvents()
+    table = window.sales_table
+    place = table.visualItemRect(table.item(0, 2))
+    picture = table.viewport().grab().toImage()
+    middle = place.center().y()
+    colours = [picture.pixelColor(x, middle).name().upper() for x in range(place.left(), place.right())]
+    assert colours.count(COLOURS["GUILD"]) > 10
+    assert colours[0] != COLOURS["GUILD"] and colours[-1] != COLOURS["GUILD"]  # a label, not a filled cell
+    assert picture.pixelColor(place.center().x(), place.top()).name().upper() != COLOURS["GUILD"]
+
+
+def test_all_pictures_of_the_style_exist():
+    pictures = re.findall(r'url\("([^"]+)"\)', STYLE)
+    assert len(pictures) >= 4 and all(Path(p).is_file() for p in pictures)
+
+
+def test_version_is_shown(program):
+    assert __version__ in program().window.version.text()
+
+
+def test_smallest_window_cuts_nothing_off_at_the_side(program):
+    window = program().window
+    window.show()
+    window.resize(window.minimumSize())
+    for number in range(window.pages.count()):
+        window.pages.setCurrentIndex(number)
+        QApplication.processEvents()
+        page = window.pages.widget(number)
+        areas = [page] if isinstance(page, QScrollArea) else page.findChildren(QScrollArea)
+        assert all(area.horizontalScrollBar().maximum() == 0 for area in areas), number

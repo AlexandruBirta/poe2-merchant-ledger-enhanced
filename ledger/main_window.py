@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ledger import APP_NAME, NOTICE
+from ledger import APP_NAME, NOTICE, __version__
 from ledger.app import Controller
 from ledger.bar import BUTTONS
 from ledger.flow import all_names
@@ -40,9 +40,11 @@ from ledger.matching import HOVER
 from ledger.overlay import COLOURS
 from ledger.prices import incomplete_tabs
 from ledger.theme import GREEN, MUTED, RED_TEXT, TEXT, YELLOW
+from ledger.tray import app_icon
 from ledger.window import (
     CornerPicker,
     LookFields,
+    Pills,
     Preview,
     PricePanel,
     fit_columns,
@@ -109,13 +111,14 @@ class MainWindow(QMainWindow):
         self._filling = False
         self.setWindowTitle(APP_NAME)
         self.resize(1080, 780)
-        self.setMinimumSize(760, 520)
+        self.setMinimumSize(900, 560)
         self.pages, self.nav = QStackedWidget(), QButtonGroup(self)
         for page in (self._home_page, self._items_page, self._sales_page, self._settings_page, self._help_page):
             self.pages.addWidget(page())
         self.notice = label(NOTICE, "hint")
         right = QVBoxLayout()
         right.setContentsMargins(24, 20, 24, 12)
+        right.setSpacing(12)
         right.addWidget(self.pages, 1)
         right.addWidget(self.notice)
         page = QWidget(objectName="page")
@@ -125,6 +128,8 @@ class MainWindow(QMainWindow):
         whole.addWidget(self._sidebar())
         whole.addLayout(right, 1)
         self.setCentralWidget(page)
+        page.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        page.setFocus()  # otherwise the first button is framed
         self.open_page("Home")
         self._clock = QTimer(self, interval=1000)
         self._clock.timeout.connect(self._show_status)
@@ -136,18 +141,24 @@ class MainWindow(QMainWindow):
         column = QVBoxLayout(bar)
         column.setContentsMargins(12, 20, 12, 16)
         column.setSpacing(4)
-        column.addWidget(label("Merchant Ledger", "heading"))
+        name, logo = label("Merchant Ledger", "heading"), QLabel()
+        name.setWordWrap(False)
+        logo.setPixmap(app_icon().pixmap(22, 22))
+        column.addLayout(row(logo, name))
         column.addSpacing(12)
         for number, (name, sign) in enumerate(PAGES.items()):
             button = QPushButton(symbol(sign, TEXT), name, checkable=True)
             button.setProperty("kind", "nav")
             button.setProperty("alert", False)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             self.nav.addButton(button, number)
             column.addWidget(button)
         self.nav.idClicked.connect(self.pages.setCurrentIndex)
         column.addStretch(1)
         self.game_state = label("", "hint")
+        self.version = label(f"Version {__version__}", "hint")
         column.addWidget(self.game_state)
+        column.addWidget(self.version)
         return bar
 
     def open_page(self, name: str) -> None:
@@ -186,7 +197,10 @@ class MainWindow(QMainWindow):
         sold = QHBoxLayout()
         sold.setSpacing(12)
         for group, title in GROUP_TITLES.items():
-            sold.addWidget(card(label(title, "hint"), self.earned[group]), 1)
+            name = label(title, "pill")
+            name.setWordWrap(False)
+            name.setStyleSheet(f"background: {COLOURS[group or 'UNKNOWN']}")
+            sold.addWidget(card(row(name), self.earned[group]), 1)
         self.summary = label("", "hint")
         self.reads = label(
             "One picture of the game window, once for each key you press. Item text, once for each Ctrl+C while you "
@@ -233,7 +247,7 @@ class MainWindow(QMainWindow):
         self.skip.clicked.connect(self._skip_tab)
         self.panel = PricePanel(self.store, searchable=True)
         self.panel.changed.connect(self._data_changed)
-        return _page("Items", self.tabs_table, row(self.skip), self.panel, stretch={1: 2, 3: 5})
+        return _page("Items", self.tabs_table, self.panel, stretch={1: 2, 2: 5}, beside=self.skip)
 
     def _show_items(self) -> None:
         data = self.store.data
@@ -295,6 +309,7 @@ class MainWindow(QMainWindow):
         self.sales_filter.currentTextChanged.connect(self._filter_sales)
         self.sales_search.textChanged.connect(self._filter_sales)
         self.sales_table = make_table("Item", "Sold for", "From", "Why", "First seen", wide=3, name="Sales")
+        self.sales_table.setItemDelegateForColumn(2, Pills(self.sales_table))
         self.sales_hint = label("", "hint")
         parts = row(self.sales_filter, self.sales_search), self.sales_table, self.sales_hint
         return _page("Sales", *parts, stretch={2: 1})
@@ -309,8 +324,7 @@ class MainWindow(QMainWindow):
             for column, text in enumerate(texts):
                 self.sales_table.setItem(n, column, _cell(text))
             cell = self.sales_table.item(n, 2)
-            cell.setBackground(QColor(COLOURS[sale.group or sale.label]))
-            cell.setForeground(QColor("#FFFFFF"))
+            cell.setData(Qt.ItemDataRole.UserRole, COLOURS[sale.group or sale.label])
         fit_columns(self.sales_table)
         self._filter_sales()
 
@@ -344,6 +358,7 @@ class MainWindow(QMainWindow):
         self.key_fields, self.key_message = {}, label()
         self.key_message.setStyleSheet(f"color: {RED_TEXT}")
         looks, keys, more = QHBoxLayout(), QFormLayout(), QFormLayout()
+        looks.setSpacing(24)
         for fields in self.look_fields.values():
             looks.addWidget(fields)
             fields.changed.connect(self._settings_edited)
@@ -371,7 +386,9 @@ class MainWindow(QMainWindow):
         grid.setSpacing(12)
         grid.addWidget(card(hint, keys, self.key_message, title="Keys"), 0, 0)
         grid.addWidget(card(more, row(self.reset_places), title="Bar and labels"), 0, 1)
-        grid.addWidget(card(self.preview, looks, row(self.reset_look), title="Look of items"), 1, 0, 1, 2)
+        example = row(self.preview)
+        example.addWidget(self.reset_look)
+        grid.addWidget(card(example, looks, title="Look of items"), 1, 0, 1, 2)
         grid.setRowStretch(2, 1)
         return _page("Settings", _scrolling(inner), stretch={1: 1})
 
@@ -435,6 +452,7 @@ class MainWindow(QMainWindow):
     def _help_page(self) -> QWidget:
         self.status_grid = QGridLayout()
         self.status_grid.setColumnStretch(2, 1)
+        self.status_grid.setHorizontalSpacing(12)
         self.status_lines: list[tuple[QLabel, QLabel, QLabel]] = []
         open_log, open_folder = QPushButton("Open log"), QPushButton("Open data folder")
         open_log.clicked.connect(lambda: open_path(self._folder / "ledger.log"))
@@ -538,13 +556,17 @@ class MainWindow(QMainWindow):
         self.calibration_text.setText("Done. Press a key in the merchant tab and check that the frames fit the items.")
 
 
-def _page(title: str, *parts, stretch: dict[int, int]) -> QWidget:
+def _page(title: str, *parts, stretch: dict[int, int], beside: QWidget | None = None) -> QWidget:
     """A page with its title. `stretch` names the parts that take the free room, the title is number 0."""
     page = QWidget()
     column = QVBoxLayout(page)
     column.setContentsMargins(0, 0, 0, 0)
     column.setSpacing(10)
-    column.addWidget(label(title, "title"))
+    heading = QHBoxLayout()
+    heading.addWidget(label(title, "title"), 1)
+    if beside:
+        heading.addWidget(beside)
+    column.addLayout(heading)
     for part in parts:
         column.addWidget(part) if isinstance(part, QWidget) else column.addLayout(part)
     for number, share in stretch.items():

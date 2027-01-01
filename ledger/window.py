@@ -1,10 +1,10 @@
-"""The price list beside the game and the main window with its pages."""
+"""The price list beside the game, and the parts of the main window that are more than plain fields."""
 
 from dataclasses import dataclass
 from datetime import datetime
 
 from PIL import Image
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSpinBox,
+    QStyle,
+    QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -52,6 +54,30 @@ class _Cell(QTableWidgetItem):
         return self._value < other._value
 
 
+class Pills(QStyledItemDelegate):
+    """Draws a cell like the labels over the game. The colour is in the cell's user data."""
+
+    def paint(self, painter, option, index) -> None:
+        self.initStyleOption(option, index)
+        text, option.text = option.text, ""
+        option.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, option, painter, option.widget)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        place = QRect(0, 0, option.fontMetrics.horizontalAdvance(text) + 16, 20)
+        place.moveCenter(option.rect.center())
+        place.moveLeft(option.rect.left() + 11)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(index.data(Qt.ItemDataRole.UserRole)))
+        painter.drawRoundedRect(place, 4, 4)
+        painter.setPen(QColor("#FFFFFF"))
+        painter.drawText(place, Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802 (Qt name)
+        size = super().sizeHint(option, index)
+        return QSize(size.width() + 20, size.height())
+
+
 def price_words(price: Price | None) -> str:
     if price is None:
         return "no price"
@@ -64,6 +90,7 @@ def make_table(*titles: str, wide: int, name: str) -> QTableWidget:
     table.verticalHeader().hide()
     table.verticalHeader().setDefaultSectionSize(30)
     table.setShowGrid(False)
+    table.horizontalHeader().setHighlightSections(False)
     table.setAlternatingRowColors(True)
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -125,8 +152,10 @@ class PricePanel(QWidget):
         column.addWidget(self.notice)
         column.addLayout(filters)
         column.addWidget(self.table, 1)
-        column.addWidget(self.stats)
-        column.addWidget(self.sums)
+        below = QHBoxLayout()
+        for part in (self.stats, self.sums):
+            below.addWidget(part, 1, Qt.AlignmentFlag.AlignTop)
+        column.addLayout(below)
         self.refresh()
 
     def refresh(self) -> None:
@@ -415,21 +444,22 @@ class LookFields(QGroupBox):
 
     def __init__(self, title: str, look: Look):
         super().__init__(title)
-        self.style = QComboBox(accessibleName=f"Style: {title}")
+        self.shape = QComboBox(accessibleName=f"Style: {title}")
         for name in STYLES:
-            self.style.addItem({"border": "Border", "fill": "Fill", "both": "Border and fill"}[name], name)
+            self.shape.addItem({"border": "Border", "fill": "Fill", "both": "Border and fill"}[name], name)
         self.colour = QPushButton()
         self.opacity = QSpinBox(minimum=0, maximum=100, suffix=" %")
         self.border = QSpinBox(minimum=1, maximum=8, suffix=" px")
         self.tick = QCheckBox("Show a tick")
         form = QFormLayout(self)
-        form.addRow("Style", self.style)
+        form.setContentsMargins(0, 4, 0, 0)
+        form.addRow("Style", self.shape)
         form.addRow("Colour", self.colour)
         form.addRow("Fill opacity", self.opacity)
         form.addRow("Border width", self.border)
         form.addRow("", self.tick)
         self.show_look(look)
-        self.style.currentIndexChanged.connect(self._change)
+        self.shape.currentIndexChanged.connect(self._change)
         self.colour.clicked.connect(self._pick_colour)
         self.opacity.valueChanged.connect(self._change)
         self.border.valueChanged.connect(self._change)
@@ -438,7 +468,7 @@ class LookFields(QGroupBox):
     def show_look(self, look: Look) -> None:
         self.look = look
         self.blockSignals(True)
-        self.style.setCurrentIndex(STYLES.index(look.style))
+        self.shape.setCurrentIndex(STYLES.index(look.style))
         self.opacity.setValue(look.opacity)
         self.border.setValue(look.width)
         self.tick.setChecked(look.tick)
@@ -460,7 +490,7 @@ class LookFields(QGroupBox):
 
     def _change(self) -> None:
         self.look = Look(
-            self.style.currentData(),
+            self.shape.currentData(),
             self.colour.text(),
             self.opacity.value(),
             self.border.value(),
