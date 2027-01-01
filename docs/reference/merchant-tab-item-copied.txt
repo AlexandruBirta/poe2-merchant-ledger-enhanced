@@ -1,0 +1,19 @@
+Item Class: Jewels
+Rarity: Rare
+Pandemonium Sliver
+Emerald
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Shanking" (Tier: 1) — Physical }
+12(8-12)% increased Impale Magnitude
+{ Prefix Modifier "Venomous" (Tier: 1) — Damage, Ailment }
+11(8-12)% increased Magnitude of Poison you inflict
+{ Suffix Modifier "of Recovery" (Tier: 1) — Life }
+9(8-12)% increased Life Recovery from Flasks
+{ Suffix Modifier "of the Woodland" (Tier: 1) — Charm }
+12(8-12)% increased Charm Effect Duration
+--------
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+--------
+Note: ~b/o 4 chaos
