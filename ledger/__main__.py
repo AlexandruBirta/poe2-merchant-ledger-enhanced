@@ -31,10 +31,9 @@ log = logging.getLogger("ledger")
 class App:
     """All parts of the running app."""
 
-    def __init__(self, folder: Path, user32=win._user32):
+    def __init__(self, folder: Path, user32=win._user32, lock: QLockFile | None = None):
         self.folder, self.stopped = folder, False
-        self._lock = QLockFile(str(folder / "lock"))
-        self._lock.tryLock(0)
+        self._lock = lock  # kept as long as the app runs
         self._log = set_up_log(folder)
         self.store = Store(folder / "data.json")
         self.settings = load(folder / "settings.json")
@@ -128,7 +127,8 @@ class App:
         log.info("stopped")
         log.removeHandler(self._log)
         self._log.close()
-        self._lock.unlock()
+        if self._lock:
+            self._lock.unlock()
 
     def _clipboard_changed(self) -> None:
         self.controller.clipboard_changed(self._read_clipboard)
@@ -157,17 +157,17 @@ def main(folder: Path | None = None) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     qt = QApplication.instance() or QApplication(sys.argv[:1])
     lock = QLockFile(str(folder / "lock"))
+    lock.setStaleLockTime(0)  # it stays for hours, so its age says nothing
     if not lock.tryLock(0):
         (folder / "show").touch()  # the running app sees this file and opens its window
         return 0
-    lock.unlock()
     qt.setApplicationName(APP_NAME)
     qt.setQuitOnLastWindowClosed(False)
     apply_dark(qt)
     try:
-        app = App(folder)
+        app = App(folder, lock=lock)
     except StoreError as error:
-        QMessageBox.critical(None, APP_NAME, f"{error}\n\nNothing was changed. Rename the file to start empty.")
+        QMessageBox.critical(None, APP_NAME, f"{error}\n\nNothing was changed. Rename both files to start empty.")
         return 1
     sys.excepthook = lambda _kind, error, _trace: app.controller.failed(error)
     app.start()

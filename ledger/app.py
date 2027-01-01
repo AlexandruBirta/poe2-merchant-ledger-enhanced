@@ -237,7 +237,7 @@ class Controller(QObject):
     # Price list and overlay
 
     def _toggle_prices(self) -> None:
-        if self.prices.is_open:
+        if self.prices.is_open and not self.prices.isHidden():
             self.prices.close_list()
             return
         self._check_monitors()
@@ -311,6 +311,7 @@ class Controller(QObject):
         self.health.calibration_problem = self.failed_picture = None
 
     def calibrate_again(self) -> None:
+        self._forget_picture()
         self._layout = None
 
     def _read_popup(self, game: GameWindow, layout: Layout, reference: Image.Image, mouse: tuple[int, int]) -> bool:
@@ -464,7 +465,7 @@ class Controller(QObject):
         steps = (f"{step.filename}:{step.lineno}" for step in traceback.extract_tb(error.__traceback__))
         log.error("%s at %s", type(error).__name__, " > ".join(steps))
         self.health.problem = f"{self._clock():%H:%M:%S} {type(error).__name__}"
-        self._say("Something failed. See Status")
+        self._say("Something failed. See Help in the app window")
 
 
 def _rect(game: GameWindow) -> Rect:

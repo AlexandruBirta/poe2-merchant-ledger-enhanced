@@ -34,9 +34,11 @@ class FakePrices(QWidget):
 
     def open_at(self, rect):
         self.is_open, self.rect_now = True, rect
+        self.show()
 
     def close_list(self):
         self.is_open = False
+        self.hide()
 
     def rect_on_screen(self):
         return self.rect_now
@@ -531,7 +533,7 @@ def test_unexpected_error_is_shown_and_logged(w, merchant, monkeypatch, caplog):
 
     monkeypatch.setattr(app_module, "read_history", broken)
     w.key("check", merchant)
-    assert w.message == "Something failed. See Status"
+    assert w.message == "Something failed. See Help in the app window"
     assert "RuntimeError" in caplog.text and "Glyph" not in caplog.text
 
 
@@ -579,7 +581,7 @@ def test_problem_after_a_click_is_shown(w, merchant, monkeypatch):
     w.key("record_tab", merchant)
     monkeypatch.setattr(w.store, "save", lambda: (_ for _ in ()).throw(OSError()))
     w.c.click("record_tab")
-    assert w.message == "Something failed. See Status"
+    assert w.message == "Something failed. See Help in the app window"
 
 
 def test_one_ctrl_c_reads_the_clipboard_once(w, merchant):
@@ -603,3 +605,12 @@ def test_quick_copies_of_different_items_all_count(w, merchant):
         w.later(0.2)
         w.c.clipboard_changed(lambda col=col: item(f"Glyph Scar{col} Sapphire").raw)
     assert len(w.view.green) == 3
+
+
+def test_copy_right_after_calibrate_again(w, merchant, text_t):
+    w.key("record_tab", merchant)
+    w.c.calibrate_again()
+    assert w.copy(text_t, (0, 0)) == 0 and w.c.health.problem is None
+    w.mouse = OUTSIDE
+    w.key("record_tab")
+    assert w.c.flow.recorder.active

@@ -122,7 +122,7 @@ class Store:
                 return _from_json(json.loads(path.read_text("utf-8")))
             except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
                 self._file_is_good = False
-        raise StoreError(f"The data file is damaged: {self.path}")
+        raise StoreError(f"The data file and its copy are damaged:\n{self.path}\n{self._backup}")
 
 
 def _to_json(data: Data) -> dict:

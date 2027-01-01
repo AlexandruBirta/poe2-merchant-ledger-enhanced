@@ -65,6 +65,8 @@ def calibrate(window: Image.Image, corners: tuple[int, int, int, int] | None = N
     expected = expected_layout(window.width, window.height)
     if corners:
         x1, y1, x2, y2 = corners
+        if not all(0.5 < side / tabs.CELLS / expected.pitch < 2 for side in (x2 - x1, y2 - y1)):
+            raise CalibrationError("Put one on the top left and one on the bottom right corner", "corners")
         origin = x1, y1, ((x2 - x1) + (y2 - y1)) / (2 * tabs.CELLS)
     else:
         origin = _find_grid(np.asarray(window, dtype=int), expected.pitch / tabs.PITCH)
@@ -152,7 +154,7 @@ def _find_grid(pixels: np.ndarray, scale: float) -> tuple[float, float, float]:
         raise CalibrationError("The grid is partly covered. Move the mouse off it", "border")
     across, down = (right - left) / (RIGHT - LEFT), (bottom - top) / (BOTTOM - TOP)
     if abs(across - down) > 0.005:
-        raise CalibrationError("The slots are not square. Use the calibration page", "square")
+        raise CalibrationError("The slots are not square. Open Help in the app window", "square")
     found = (across + down) / 2
     x = (left + right) / 2 + (tabs.GRID_X - (LEFT + RIGHT) / 2) * found
     y = (top + bottom) / 2 + (tabs.GRID_Y - (TOP + BOTTOM) / 2) * found

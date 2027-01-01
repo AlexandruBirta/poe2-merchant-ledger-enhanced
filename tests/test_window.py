@@ -1,14 +1,16 @@
 import logging
+import sys
 import time
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
-from helpers import at, item
+from helpers import at, full_screen, item
 from PIL import Image
 from PySide6.QtCore import QEvent, QLockFile, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QColor, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QMessageBox, QPushButton, QTableWidget
+from PySide6.QtWidgets import QApplication, QColorDialog, QComboBox, QLineEdit, QMessageBox, QPushButton, QTableWidget
 
 from ledger import NOTICE
 from ledger.__main__ import App, main, set_up_log
@@ -16,7 +18,7 @@ from ledger.app import Health
 from ledger.items import Price
 from ledger.layout import Rect
 from ledger.settings import GREEN, RED, load
-from ledger.store import Sale, Store, StoredItem, Tab
+from ledger.store import Sale, Store, StoredItem, StoreError, Tab
 from ledger.window import CornerPicker, PricesWindow, status
 
 
@@ -396,6 +398,8 @@ def test_status_all_good():
 def test_second_start_opens_the_first(program, tmp_path):
     p = program()
     p.window.hide()
+    first = QLockFile(str(tmp_path / "lock"))  # held by the running app
+    assert first.tryLock(0)
     assert main(tmp_path) == 0
     assert (tmp_path / "show").exists()
     p.look_for_second_start()
@@ -482,3 +486,131 @@ def test_tables_fill_their_page(program):
         window.refresh()
         QApplication.processEvents()
         assert abs(table.horizontalHeader().length() - table.viewport().width()) <= 2
+
+
+# Calibration by hand
+
+
+def test_corners_set_by_hand_are_used(program, img_solo7):
+    p = program()
+    p.controller.failed_picture = full_screen(img_solo7)
+    p.controller.health.calibration_problem = "The slots are not square"
+    p.window.refresh()
+    p.window.picker.corners = (23, 216, 863, 1056)
+    p.window.use_corners.click()
+    assert p.controller.health.calibration_problem is None and "Done" in p.window.calibration_text.text()
+    p.window.refresh()
+    assert p.window.picker.isHidden()
+
+
+@pytest.mark.parametrize(
+    "corners", [(23, 216, 23, 216), (863, 1056, 23, 216), (23, 216, 30, 223), (23, 216, 25000, 25000)]
+)
+def test_impossible_corners_are_refused_at_once(program, img_solo7, corners):
+    p = program()
+    p.controller.failed_picture = full_screen(img_solo7)
+    p.controller.health.calibration_problem = "The slots are not square"
+    p.window.refresh()
+    p.window.picker.corners = corners
+    start = time.perf_counter()
+    p.window.use_corners.click()
+    assert "These corners do not fit" in p.window.calibration_text.text()
+    assert time.perf_counter() - start < 1
+
+
+def test_corner_picker_draws_the_picture_and_the_frame(app):
+    picker = CornerPicker()
+    picker.resize(440, 540)
+    assert picker.grab().toImage().pixelColor(5, 5).name() != "#3060a0"  # no picture yet
+    picker.set_picture(Image.new("RGB", (2560, 1440), "#3060A0"))
+    drawn = picker.grab().toImage()
+    corner = picker.to_widget(*picker.corners[:2]).toPoint()
+    assert drawn.pixelColor(5, 5).name() == "#3060a0"
+    near = [drawn.pixelColor(corner.x() + n, corner.y() + 30) for n in (-1, 0, 1)]
+    assert any(c.red() > c.blue() for c in near)  # the yellow frame
+
+
+# Colours, sorting, pages
+
+
+@pytest.mark.parametrize("chosen,kept", [("#123456", "#123456"), ("", RED.colour)])
+def test_colour_is_picked_or_left(program, monkeypatch, chosen, kept):
+    p = program()
+    monkeypatch.setattr(QColorDialog, "getColor", lambda *_: QColor(chosen) if chosen else QColor())
+    p.window.look_fields["red"].colour.click()
+    assert p.settings.red.colour == kept
+
+
+def test_preview_shows_the_chosen_look(program):
+    p = program()
+    before = p.window.preview.grab().toImage()
+    p.settings.red = replace(p.settings.red, colour="#0000FF")
+    after = p.window.preview.grab().toImage()
+    assert before.pixelColor(1, 35).red() > before.pixelColor(1, 35).blue()
+    assert after.pixelColor(1, 35).blue() > after.pixelColor(1, 35).red()
+
+
+def test_price_list_stays_sorted_as_chosen(prices):
+    prices.panel.table.sortItems(3, Qt.SortOrder.DescendingOrder)
+    chosen = rows(prices.panel.table)
+    prices.refresh()
+    assert rows(prices.panel.table) == chosen
+
+
+def test_price_list_hidden_with_the_game_opens_with_one_click(program):
+    p = program()
+    p.controller.key("prices")
+    p.prices.set_away(True)
+    p.controller.key("prices")
+    assert p.prices.is_open and p.prices.isVisible()
+
+
+def test_messages_name_pages_that_exist(program):
+    p = program()
+    p.controller.failed(ValueError())
+    assert "See Help" in p.bar.text
+
+
+# Start
+
+
+def test_start_opens_the_window_and_runs(app, tmp_path, monkeypatch):
+    running = []
+    monkeypatch.setattr(
+        "ledger.__main__.App", lambda folder, **more: running.append(App(folder, FakeUser32(), **more)) or running[0]
+    )
+    monkeypatch.setattr(QApplication, "exec", lambda *_: 0)
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+    assert main(tmp_path) == 0
+    try:
+        assert running[0].window.isVisible() and running[0].tray.isVisible()
+        assert not QLockFile(str(tmp_path / "lock")).tryLock(0)
+        sys.excepthook(ValueError, ValueError("Glyph Scar"), None)
+        assert "ValueError" in running[0].controller.health.problem
+    finally:
+        running[0].stop()
+
+
+def test_two_quick_starts_never_run_both(app, tmp_path, monkeypatch):
+    """A second start while the first one is still loading."""
+    started = []
+
+    def slow_app(folder, **more):
+        started.append(1)
+        if len(started) == 1:
+            main(tmp_path)
+        raise StoreError("enough")
+
+    monkeypatch.setattr("ledger.__main__.App", slow_app)
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: None)
+    main(tmp_path)
+    assert started == [1]
+
+
+def test_damaged_data_names_both_files(app, tmp_path, monkeypatch):
+    for name in ("data.json", "data.json.bak"):
+        (tmp_path / name).write_text("{", "utf-8")
+    shown = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: shown.append(a[2]))
+    assert main(tmp_path) == 1
+    assert "data.json.bak" in shown[0]

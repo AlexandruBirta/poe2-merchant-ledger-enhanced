@@ -166,7 +166,7 @@ class Bar(QWidget):
         room = self.width() - 2 * round(14 * f)
         self._message.setFont(font)
         self._message.setText(QFontMetrics(font).elidedText(self.text, Qt.TextElideMode.ElideRight, room))
-        self._message.setToolTip(self.text)
+        self.setToolTip("" if self.message_fits() else self.text)
         self.update()
 
     # Drawing, moving and resizing
