@@ -119,11 +119,16 @@ class Flow:
         return bool(tab and tab.complete and tab.recorded_at == self.store.data.round.started_at)
 
     def _left(self) -> tuple[str, ...]:
-        """The names tell which tabs exist: from 1 to the highest number seen in each group."""
+        """The names tell which tabs exist."""
         skipped = {t.name for t in self.store.data.tabs if t.skipped}
         names = {t.name for t in self.store.data.tabs} - skipped | {t.name for t in self._strip}
-        expected = []
-        for word in GROUPS:
-            highest = max((int(n.split()[1]) for n in names if n.startswith(word)), default=0)
-            expected += [f"{word} {n}" for n in range(1, highest + 1)]
-        return tuple(n for n in expected if n not in skipped and not self._is_done(n))
+        return tuple(n for n in all_names(names) if n not in skipped and not self._is_done(n))
+
+
+def all_names(known: set[str]) -> list[str]:
+    """From 1 to the highest known number in each group."""
+    names = []
+    for word in GROUPS:
+        highest = max((int(n.split()[1]) for n in known if n.startswith(word)), default=0)
+        names += [f"{word} {n}" for n in range(1, highest + 1)]
+    return names

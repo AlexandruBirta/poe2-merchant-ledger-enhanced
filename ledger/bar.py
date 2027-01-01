@@ -47,7 +47,7 @@ class Bar(QWidget):
         self._message = QLabel()
         self._message.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._message.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._text = ""
+        self.text = ""
         self._row = QHBoxLayout()
         for button in self.buttons.values():
             self._row.addWidget(button)
@@ -93,7 +93,7 @@ class Bar(QWidget):
             if finished and running.get(self._last_mode) == action:
                 state = "done"
             button.setProperty("state", state)
-        self._text = text
+        self.text = text
         self._refresh()
 
     def set_key_problem(self, action: str, problem: str) -> None:
@@ -115,7 +115,7 @@ class Bar(QWidget):
         return screens.get_rect(self)
 
     def message_fits(self) -> bool:
-        return self._message.text() == self._text
+        return self._message.text() == self.text
 
     def _replace(self) -> None:
         if self._game:
@@ -165,8 +165,8 @@ class Bar(QWidget):
         font.setPixelSize(text_size)
         room = self.width() - 2 * round(14 * f)
         self._message.setFont(font)
-        self._message.setText(QFontMetrics(font).elidedText(self._text, Qt.TextElideMode.ElideRight, room))
-        self._message.setToolTip(self._text)
+        self._message.setText(QFontMetrics(font).elidedText(self.text, Qt.TextElideMode.ElideRight, room))
+        self._message.setToolTip(self.text)
         self.update()
 
     # Drawing, moving and resizing

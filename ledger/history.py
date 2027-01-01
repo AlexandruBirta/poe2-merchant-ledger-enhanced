@@ -85,11 +85,16 @@ def _moved(line: Line, x: int, y: int) -> Line:
 def _row_places(found: list[int], has_bar: bool) -> list[int]:
     """Name line of every row that is fully visible. Rows hidden by a popup must never look like a shorter list."""
     first = min(found)
-    if any(abs((y - first + ROW_PITCH / 2) % ROW_PITCH - ROW_PITCH / 2) > 7 for y in found):
+    if any(_off_row(y, first) > 7 for y in found):
         raise ReadError("Move the mouse off the list")
     places = [first + n * ROW_PITCH for n in range(-12, 13)]
     last = LIST[3] if has_bar else max(found) + 10
     return [round(y) for y in places if LIST[1] + 2 <= y <= last and y + PRICE_BELOW + 20 <= LIST[3]]
+
+
+def _off_row(y: int, row_y: int) -> float:
+    """Distance to the name line of the nearest row."""
+    return abs((y - row_y + ROW_PITCH / 2) % ROW_PITCH - ROW_PITCH / 2)
 
 
 def _row(window: Image.Image, lines: list[Line], y: int) -> Row:
@@ -140,26 +145,44 @@ def _scrollbar(window: Image.Image) -> tuple[bool, bool, float, bool]:
     return first <= 6, track - 1 - last <= 6, offset, True
 
 
-def read_popup(window: Image.Image, name: str, maybe_cut: bool) -> Popup | None:
-    """The hover popup of this item. The dimmed list behind it is removed by its lower brightness."""
+def read_popup(window: Image.Image, name: str, maybe_cut: bool, row_y: int) -> Popup | None:
+    """The hover popup of this item, whose row is at row_y. The dimmed list behind it is removed."""
     pixels = np.asarray(window, dtype=np.uint8)
     bright = pixels.max(axis=2) >= 135
-    lines = read_lines(Image.fromarray(np.where(bright, 0, 255).astype(np.uint8)))
+    page = Image.fromarray(np.where(bright, 0, 255).astype(np.uint8))
+    lines = read_lines(page)
+    best = _popup_lines(lines, name, maybe_cut, row_y)
+    for middle in () if best else sorted(lines, key=lambda x: x.x - x.right)[:8]:
+        # On a whole screen the recognition sometimes drops a line. It is more reliable on the popup alone.
+        part = [x for x in lines if abs(_centre(x) - _centre(middle)) <= 12 and abs(x.y - middle.y) <= 700]
+        if len(part) < 3:
+            continue
+        left, top = max(0, min(x.x for x in part) - 30), max(0, min(x.y for x in part) - 75)
+        right, bottom = max(x.right for x in part) + 30, max(x.bottom for x in part) + 20
+        again = [_moved(x, left, top) for x in read_lines(page.crop((left, top, right, bottom)))]
+        best = _popup_lines(again, name, maybe_cut, row_y)
+        if best:
+            break
+    if best is None:
+        return None
+    text, below = best
+    return Popup(text, tuple(x.text for x in below), tuple(x.text for x in below if _is_stat(x, pixels, bright)))
+
+
+def _popup_lines(lines: list[Line], name: str, maybe_cut: bool, row_y: int) -> tuple[str, list[Line]] | None:
+    """The name in the popup's header, on one or two lines, and everything below it."""
     wanted, best = canonical(name), None
     for line in lines:
         second = [x for x in lines if 15 <= x.y - line.y <= 45 and abs(_centre(x) - _centre(line)) <= 12][:1]
         for header in ([line], [line, *second]):
             text = " ".join(part.text for part in header)
             matches = canonical(text).startswith(wanted) if maybe_cut else canonical(text) == wanted
-            if not matches or abs(line.x - NAME_X) <= 20:
+            if not matches or (abs(line.x - NAME_X) <= 20 and _off_row(line.y, row_y) <= 12):
                 continue
             below = [x for x in lines if x.y > header[-1].bottom - 4 and abs(_centre(x) - _centre(line)) <= 12]
             if below and (best is None or len(below) > len(best[1])):
                 best = (text, below)
-    if best is None:
-        return None
-    text, below = best
-    return Popup(text, tuple(x.text for x in below), tuple(x.text for x in below if _is_stat(x, pixels, bright)))
+    return best
 
 
 def stats_agree(stats: tuple[str, ...], popup: Popup) -> bool:

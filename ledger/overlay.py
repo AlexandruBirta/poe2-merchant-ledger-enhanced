@@ -72,14 +72,14 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.settings = settings
         self._layout: Layout | None = None
-        self._view: View | None = None
-        self._labels: list[Label] = []
+        self.view: View | None = None
+        self.labels: list[Label] = []
         self._view_timer = self._timer(self._clear_view)
         self._label_timer = self._timer(self._clear_labels)
 
     def show_view(self, window: GameWindow, layout: Layout, view: View) -> None:
         """Grid, items, sold slots and tab bars. A finished tab disappears by itself."""
-        self._view = view
+        self.view = view
         if view.red and view.running:
             self._view_timer.stop()
         else:
@@ -87,17 +87,17 @@ class Overlay(QWidget):
         self._show(window, layout)
 
     def show_labels(self, window: GameWindow, layout: Layout, labels: list[Label]) -> None:
-        self._labels = labels
+        self.labels = labels
         self._label_timer.start(self.settings.label_seconds * 1000)
         self._show(window, layout)
 
     def hide_bars(self) -> None:
-        if self._view and self._view.bars:
-            self._view = replace(self._view, bars=())
+        if self.view and self.view.bars:
+            self.view = replace(self.view, bars=())
             self.update()
 
     def clear(self) -> None:
-        self._view, self._labels = None, []
+        self.view, self.labels = None, []
         self.hide()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt name)
@@ -111,19 +111,19 @@ class Overlay(QWidget):
             return
         painter.scale(1 / scaling, 1 / scaling)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self._view:
-            if self.settings.grid_lines and (self._view.red or self._view.green):
+        if self.view:
+            if self.settings.grid_lines and (self.view.red or self.view.green):
                 self._draw_grid(painter)
-            for item in self._view.red:
+            for item in self.view.red:
                 self._draw_item(painter, item, self.settings.red)
-            for item in self._view.green:
+            for item in self.view.green:
                 self._draw_item(painter, item, self.settings.green)
-            for slot in self._view.sold:
+            for slot in self.view.sold:
                 self._draw_sold(painter, slot.place, slot.text)
-            for bar in self._view.bars:
+            for bar in self.view.bars:
                 place = self._rect(bar.x, TAB_BAR_Y, bar.right - bar.x, TAB_BAR_HEIGHT)
                 painter.fillRect(place, QColor(BAR_COLOURS[bar.state]))
-        for label in self._labels:
+        for label in self.labels:
             self._draw_label(painter, label)
 
     def _timer(self, action) -> QTimer:
@@ -140,16 +140,16 @@ class Overlay(QWidget):
 
     def _clear_view(self) -> None:
         # The tab bars stay while there are more tabs to record.
-        bars = self._view.bars if self._view and self._view.running else ()
-        self._view = View("", bars=bars) if bars else None
+        bars = self.view.bars if self.view and self.view.running else ()
+        self.view = View("", bars=bars) if bars else None
         self._hide_if_empty()
 
     def _clear_labels(self) -> None:
-        self._labels = []
+        self.labels = []
         self._hide_if_empty()
 
     def _hide_if_empty(self) -> None:
-        if self._view or self._labels:
+        if self.view or self.labels:
             self.update()
         else:
             self.hide()
