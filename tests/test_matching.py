@@ -1,0 +1,363 @@
+from decimal import Decimal
+
+import pytest
+from helpers import at, cell, item, reading
+
+from ledger.history import Popup
+from ledger.items import Price
+from ledger.matching import apply, finish_check, match_popup, match_sales
+from ledger.recording import Recorder
+from ledger.store import Round, Sale, Store, StoredItem
+
+NAME = "Glyph Scar Sapphire"
+TABS = {"G1": (1, "Guild 1", "GUILD"), "G3": (2, "Guild 3", "GUILD"), "S5": (3, "Solo 5", "SOLO")}
+
+
+class World:
+    def __init__(self, path):
+        self.store = Store(path)
+
+    def item(self, tab, price="10 chaos", name=NAME, stat="12% increased Life", state="present", minute=0):
+        number, tab_name, group = TABS[tab]
+        entry = StoredItem(
+            self.store.next_id(), number, tab_name, group, len(self.store.data.items), 0, 1, 1, b"",
+            item(name, price, stat), at(minute), at(minute), None if state == "present" else at(minute),
+            state)  # fmt: skip
+        self.store.data.items.append(entry)
+        return entry
+
+    def sale(self, amount=10, currency="Chaos Orb", name=NAME, cut=False, baseline=False, minute=10):
+        price = Price(Decimal(amount), currency)
+        sale = Sale(
+            self.store.next_id(), name, cut, price, baseline, False, at(minute),
+            "UNKNOWN", None, None, "", False, False)  # fmt: skip
+        self.store.data.sales.insert(0, sale)
+        return sale
+
+    def settle(self):
+        apply(self.store, match_sales(self.store.data.sales, self.store.data.items))
+
+    def hover(self, sale, stat="12% increased Life"):
+        result = match_popup(sale, Popup(sale.name, (stat,), (stat,)), self.store.data.items)
+        apply(self.store, {sale.id: result})
+        return result
+
+
+@pytest.fixture
+def w(tmp_path):
+    return World(tmp_path / "data.json")
+
+
+@pytest.fixture
+def labels(w):
+    def check(*expected):
+        """Labels of all sales, oldest first."""
+        results = match_sales(w.store.data.sales, w.store.data.items)
+        assert all(r.reason for r in results.values())
+        assert tuple(results[s.id].label for s in reversed(w.store.data.sales)) == expected
+        return results
+
+    return check
+
+
+def test_name_and_price(w, labels):
+    w.item("G3")
+    sale = w.sale()
+    assert labels("Guild 3")[sale.id].group == "GUILD"
+
+
+def test_gone_item_still_matches(w, labels):
+    w.item("G3", state="gone")
+    w.sale()
+    labels("Guild 3")
+
+
+def test_twins_in_one_tab(w, labels):
+    w.item("G3"), w.item("G3", stat="9% increased Life")
+    w.sale()
+    labels("Guild 3")
+
+
+def test_two_sales_two_twins(w, labels):
+    w.item("G3"), w.item("G3", stat="9% increased Life")
+    w.sale(), w.sale()
+    assert len({r.item_id for r in labels("Guild 3", "Guild 3").values()}) == 2
+
+
+def test_gone_twin_is_taken_first(w, labels):
+    w.item("G3")
+    gone = w.item("G3", stat="9% increased Life", state="gone")
+    sale = w.sale()
+    assert labels("Guild 3")[sale.id].item_id == gone.id
+
+
+def test_more_sales_than_items(w, labels):
+    w.item("G3")
+    w.sale(), w.sale()
+    labels("HOVER", "HOVER")
+
+
+def test_twins_in_different_tabs(w, labels):
+    w.item("G3"), w.item("S5")
+    w.sale()
+    labels("HOVER")
+
+
+def test_twins_with_different_prices(w, labels):
+    w.item("G3", "5 exalted"), w.item("S5", "1 divine")
+    w.sale(1, "Divine Orb")
+    labels("Solo 5")
+
+
+def test_other_price(w, labels):
+    w.item("G3", "4 chaos")
+    w.sale(5)
+    labels("HOVER")
+
+
+def test_no_listing_price(w, labels):
+    w.item("G3", None)
+    w.sale()
+    labels("HOVER")
+
+
+def test_twin_without_price_blocks(w, labels):
+    w.item("G3"), w.item("S5", None)
+    w.sale()
+    labels("HOVER")
+
+
+def test_never_recorded(w, labels):
+    w.item("G3", name="Doom Loop Ruby")
+    w.sale()
+    labels("UNKNOWN")
+
+
+@pytest.mark.parametrize("state", ["sold", "not_sold"])
+def test_used_up_item_is_no_candidate(w, labels, state):
+    w.item("G3", state=state)
+    w.sale()
+    labels("UNKNOWN")
+
+
+def test_baseline_with_candidate(w, labels):
+    w.item("G3")
+    w.sale(baseline=True)
+    labels("HOVER")
+
+
+def test_baseline_without_candidate(w, labels):
+    w.sale(baseline=True)
+    labels("UNKNOWN")
+
+
+def test_older_row_changes_count(w):
+    only = w.item("G3")
+    w.sale()
+    w.settle()
+    assert only.state == "sold"
+    w.sale()
+    w.settle()
+    assert [s.label for s in w.store.data.sales] == ["HOVER", "HOVER"] and only.state == "present"
+
+
+def test_cut_name(w, labels):
+    w.item("G3", name="Chernobog's Pillar Blacksteel Tower Shield")
+    w.sale(name="Chernobog's Pillar Blacksteel Tower Shie", cut=True)
+    labels("Guild 3")
+
+
+def test_popup_one(w):
+    w.item("G3"), w.item("S5", stat="9% increased Life")
+    result = w.hover(w.sale())
+    assert (result.label, result.confirmed) == ("Guild 3", True)
+
+
+def test_popup_two_same_tab(w):
+    w.item("G3"), w.item("G3")
+    result = w.hover(w.sale())
+    assert (result.label, result.confirmed) == ("Guild 3", True)
+
+
+def test_popup_same_group(w):
+    w.item("G1"), w.item("G3")
+    result = w.hover(w.sale())
+    assert (result.label, result.group) == ("GUILD", "GUILD")
+
+
+def test_popup_both_groups(w):
+    w.item("S5"), w.item("G3")
+    assert w.hover(w.sale()).label == "UNKNOWN"
+
+
+def test_popup_none(w):
+    w.item("G3")
+    assert w.hover(w.sale(), "99% increased Life").label == "UNKNOWN"
+
+
+def test_disproved_label_does_not_come_back(w):
+    wrong = w.item("G3")
+    sale = w.sale()
+    w.settle()
+    w.hover(sale, "99% increased Life")
+    w.settle()
+    assert (sale.label, wrong.state) == ("UNKNOWN", "present")
+
+
+def test_popup_unidentified(w, ee2_items):
+    from ledger.items import parse_item
+
+    boots = parse_item(next(t for t in ee2_items if "Dunerunner Sandals" in t))
+    w.item("G3").item = boots
+    w.item("S5").item = boots
+    sale = w.sale(name="Dunerunner Sandals")
+    assert match_popup(sale, Popup(sale.name, ("Unidentified",), ()), w.store.data.items).label == "UNKNOWN"
+
+
+def test_popup_prefers_the_listed_price(w):
+    w.item("G3", "10 chaos"), w.item("S5", "3 divine")
+    assert w.hover(w.sale(10)).label == "Guild 3"
+
+
+def test_popup_baseline(w):
+    w.item("G3")
+    result = w.hover(w.sale(baseline=True))
+    assert (result.label, result.confirmed) == ("Guild 3", True)
+
+
+def test_popup_corrects_label(w):
+    wrong = w.item("G3", stat="9% increased Life")
+    sale = w.sale()
+    w.settle()
+    right = w.item("S5", minute=5)
+    assert sale.label == "Guild 3" and w.hover(sale).label == "Solo 5"
+    assert (wrong.state, right.state) == ("present", "sold")
+
+
+def test_popup_takes_the_item_from_an_unproven_row(w):
+    first, second = w.item("G3"), w.item("G3", stat="9% increased Life")
+    sales = [w.sale(), w.sale()]
+    w.settle()
+    holder = next(s for s in sales if s.item_id == second.id)
+    other = next(s for s in sales if s.item_id == first.id)
+    w.hover(other, "9% increased Life")
+    assert (other.item_id, second.state) == (second.id, "sold")
+    w.settle()
+    assert (holder.label, holder.item_id) == ("Guild 3", first.id)
+
+
+# apply and the whole cycle
+
+
+def test_released_item_whose_place_is_taken_is_gone(w):
+    old = w.item("G3")
+    w.sale()
+    w.settle()
+    w.item("G3", name="Doom Loop Ruby").col = old.col
+    w.sale()
+    w.settle()
+    assert old.state == "gone"
+
+
+def test_paired_item_leaves_its_tab(w):
+    sold = w.item("G3")
+    sale = w.sale()
+    w.settle()
+    assert sold.state == "sold" and (sale.label, sale.group, sale.item_id) == ("Guild 3", "GUILD", sold.id)
+
+
+def test_hover_or_unknown_changes_no_item(w):
+    items = [w.item("G3"), w.item("S5")]
+    w.sale(), w.sale(name="Doom Loop Ruby")
+    w.settle()
+    assert [i.state for i in items] == ["present", "present"]
+
+
+def test_final_label_ignores_later_twin(w):
+    w.item("G3")
+    old = w.sale()
+    w.settle()
+    finish_check(w.store, at(10), True)
+    w.item("S5", minute=20)
+    new = w.sale(minute=30)
+    w.settle()
+    assert (old.label, new.label) == ("Guild 3", "Solo 5")
+
+
+def test_item_recorded_after_the_sale_was_seen_is_no_candidate(w, labels):
+    w.item("G3", minute=20)
+    w.sale(minute=10)
+    labels("UNKNOWN")
+
+
+def test_hover_rows_stay_open_after_finish(w):
+    w.item("G3"), w.item("S5")
+    sale = w.sale()
+    w.settle()
+    finish_check(w.store, at(10), True)
+    assert not sale.final
+
+
+def test_confirmed_row_is_not_decided_again(w):
+    w.item("G3"), w.item("S5", stat="9% increased Life")
+    sale = w.sale()
+    w.hover(sale)
+    w.settle()
+    assert sale.confirmed and sale.label == "Guild 3"
+
+
+def test_assumed_sale_is_confirmed_by_history(w):
+    gone = w.item("G3", state="gone")
+    w.sale()
+    w.settle()
+    assert gone.state == "sold" and len(w.store.data.items) == 1
+
+
+def test_complete_check_clears_item_taken_out(w):
+    gone = w.item("G3", state="gone")
+    finish_check(w.store, at(10), True)
+    assert gone.state == "not_sold"
+
+
+def test_end_of_list_keeps_it_assumed(w):
+    gone = w.item("G3", state="gone")
+    finish_check(w.store, at(10), False)
+    assert gone.state == "gone"
+
+
+def test_check_before_it_went_missing_proves_nothing(w):
+    gone = w.item("G3", state="gone", minute=20)
+    finish_check(w.store, at(10), True)
+    assert gone.state == "gone"
+
+
+@pytest.mark.parametrize("baseline", [True, False])
+def test_open_hover_row_keeps_it_assumed(w, baseline):
+    gone = w.item("G3", "3 divine", state="gone")
+    w.sale(baseline=baseline)
+    w.settle()
+    finish_check(w.store, at(10), True)
+    assert gone.state == "gone"
+
+
+def test_record_sell_check(tmp_path):
+    store = Store(tmp_path / "data.json")
+    store.data.round = Round("current", at(0))
+    recorder = Recorder(store)
+    recorder.press(reading("Guild 3", cell(0), cell(1, shade=90)), at(0))
+    recorder.copy(item(), (0, 0), True)
+    recorder.copy(item("Bramble Shard Emerald"), (1, 0), True)
+    w = World(tmp_path / "data.json")
+    w.sale()
+    w.settle()
+    assert [i.item.name for i in w.store.data.items if i.state == "present"] == ["Bramble Shard Emerald"]
+    w.store.save()
+    assert Store(w.store.path).data == w.store.data
+
+
+def test_record_over_then_check(w):
+    old = w.item("G3", state="gone")
+    w.item("G3", name="Doom Loop Ruby", minute=5)
+    sale = w.sale()
+    w.settle()
+    assert sale.item_id == old.id

@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import cache
 
 CURRENCIES = {"chaos": "Chaos Orb", "exalted": "Exalted Orb", "divine": "Divine Orb"}
 
@@ -35,6 +36,7 @@ class Item:
     raw: str
 
 
+@cache
 def canonical(text: str) -> str:
     """Text reduced to what the screen reader cannot confuse."""
     return re.sub(r"[^A-Z0-9%+.\-]", "", text.upper().translate(_CANONICAL))
