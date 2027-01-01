@@ -1,0 +1,108 @@
+import pytest
+from PIL import Image, ImageDraw
+
+from ledger import tabs
+from ledger.ocr import PanelNotOpen, ReadError
+from ledger.tabs import SAME_ICON, cell_at, icon_difference, parse_tab_name, read_grid, read_strip, read_tab
+
+
+def names(strip):
+    return [t.name for t in strip]
+
+
+def test_strip_names(img_e):
+    t = read_strip(img_e)
+    assert names(t) == ["Solo 5", "Solo 6", "Solo 7", "Guild 1", "Guild 2", "Guild 3"]
+    assert [x.group for x in t] == ["SOLO"] * 3 + ["GUILD"] * 3
+    assert [x.selected for x in t] == [False, False, True, False, False, False]
+
+
+def test_new_order(img_f):  # cut-off "lo 1" on the left is ignored
+    t = read_strip(img_f)
+    assert names(t) == ["Solo 2", "Solo 3", "Solo 4", "Solo 5", "Solo 6", "Solo 7"]
+    assert [x.selected for x in t] == [False] * 5 + [True]
+    assert abs(t[-1].x - 688) <= 2 and abs(t[-1].right - 784) <= 2
+
+
+@pytest.mark.parametrize("text,colour,expected", [
+    ("Solo 7", "green", ("Solo 7", "SOLO")), ("Guildl", "purple", ("Guild 1", "GUILD")),
+    ("SOLO IO", "green", ("Solo 10", "SOLO")), ("Guild 3", "green", None), ("Solo", "green", None),
+    ("7", "green", None), ("Dump 2", "purple", None), ("Solo 0", "green", None)])  # fmt: skip
+def test_parse_tab_name(text, colour, expected):
+    assert parse_tab_name(text, colour) == expected
+
+
+@pytest.mark.parametrize("found", [
+    ["Guild 2", "Guild 3", "Solo 1", "Solo 2", "Solo 3", "Solo 4"],
+    ["Solo 1", "Solo 2", "Solo 3", "Solo 4", "Guild 1", "Guild 2"]])  # fmt: skip
+def test_either_group_may_come_first(found):
+    tabs.check_order(found)
+
+
+@pytest.mark.parametrize("found", [["Solo 5", "Solo 8", "Solo 7"], ["Solo 5", "Solo 5"]])
+def test_order_is_checked(found):
+    with pytest.raises(ReadError, match="Could not read the tab names"):
+        tabs.check_order(found)
+
+
+def test_old_names_are_refused(img_b):
+    with pytest.raises(ReadError, match="Rename this tab to Solo # or Guild #"):
+        read_strip(img_b)
+
+
+@pytest.mark.parametrize("image", ["img_f", "img_solo7"])
+def test_full_reading(image, request):
+    t = read_tab(request.getfixturevalue(image))
+    assert (t.name, t.group, len(t.items)) == ("Solo 7", "SOLO", 50)
+
+
+def test_guild3_grid(img_a):
+    items = read_grid(img_a)
+    assert len(items) == 28 and sum(i.w * i.h for i in items) == 61
+    assert {(i.col, i.row) for i in items if (i.w, i.h) == (2, 2)} == {
+        (0, 8), (2, 8), (4, 8), (6, 8), (8, 8), (0, 10), (2, 10), (4, 10), (6, 10), (8, 10), (10, 10)}  # fmt: skip
+
+
+def test_solo7_grid(img_b):
+    items = read_grid(img_b)
+    assert len(items) == 50 and all((i.w, i.h) == (1, 1) for i in items)
+
+
+def test_narrow_long_item_is_one_item(img_b):
+    # a 12 px wide staff over three slots that hold three rings in the picture
+    ImageDraw.Draw(img_b).rectangle((23 + 29, 216 + 10, 23 + 41, 216 + 200), fill=(150, 120, 90))
+    items = read_grid(img_b)
+    assert (0, 0, 1, 3) in {(i.col, i.row, i.w, i.h) for i in items} and len(items) == 48
+
+
+def test_icons(img_b):
+    icons = {(i.col, i.row): i.icon for i in read_grid(img_b)}
+    assert icon_difference(icons[0, 2], icons[1, 2]) <= SAME_ICON  # two diamonds
+    assert icon_difference(icons[0, 2], icons[11, 2]) > SAME_ICON  # diamond and coin
+
+
+def test_cell_at():
+    assert cell_at(23, 216) == (0, 0)
+    assert cell_at(862, 1055) == (11, 11)
+    assert cell_at(10, 300) is None and cell_at(863, 1055) is None
+
+
+@pytest.mark.parametrize("box", [(200, 500, 600, 900), (300, 790, 500, 900), (400, 300, 900, 600)])
+def test_covered_grid(img_a, box):
+    ImageDraw.Draw(img_a).rectangle(box, fill="black")
+    with pytest.raises(ReadError, match="Move the mouse off the grid"):
+        read_grid(img_a)
+
+
+def test_translucent_popup_over_empty_slots_is_not_empty(img_b):
+    veil = Image.new("RGB", (350, 210), (4, 4, 4))
+    area = (373, 706)
+    under = img_b.crop((*area, area[0] + 350, area[1] + 210))
+    img_b.paste(Image.blend(under, veil, 0.85), area)
+    with pytest.raises(ReadError, match="Move the mouse off the grid"):
+        read_grid(img_b)
+
+
+def test_no_merchant():
+    with pytest.raises(PanelNotOpen, match="Open a merchant tab first"):
+        read_tab(Image.new("RGB", (2560, 1440)))

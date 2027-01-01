@@ -18,6 +18,10 @@ class ReadError(Exception):
     """The picture could not be read. The message is shown to the user."""
 
 
+class PanelNotOpen(ReadError):
+    """The panel is not on the screen at all."""
+
+
 @dataclass(frozen=True)
 class Line:
     text: str

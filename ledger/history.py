@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from ledger.items import CURRENCIES, Price, canonical
-from ledger.ocr import Line, ReadError, read_lines
+from ledger.ocr import Line, PanelNotOpen, ReadError, read_lines
 
 __all__ = [
     "HistoryPage",
@@ -31,10 +31,6 @@ BAR_X, BAR_TOP, BAR_BOTTOM = 1548, 88, 1148
 VISIBLE_ROWS = 11.4
 
 _AMOUNT = re.compile(r"([0-9IlL|Oo ]+)[xX]")
-
-
-class PanelNotOpen(ReadError):
-    """The panel is not on the screen at all."""
 
 
 @dataclass(frozen=True)
