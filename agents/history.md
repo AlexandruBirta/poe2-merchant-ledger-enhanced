@@ -2,8 +2,8 @@
 
 ## State
 
-Version 1.0.2, 1 January 2027. 752 tests. First used in the real game on that day, **not yet for a full round**. Readers were built and
-tested with screenshots, so reports from real use matter most.
+Version 1.0.2, 1 January 2027, **stable**. 752 tests, clean on Python 3.12 and 3.14. A full recording of ten tabs worked in the real game,
+and the saved data was checked: no gaps, overlaps or wrong sizes. **Not yet confirmed in the game: the label of a new sale (F7).**
 
 ## How it got here
 
@@ -50,6 +50,6 @@ works without setup for 2560x1440; default look that can be changed; everything 
 
 ## Open
 
-- [ ] The rest of the owner's hand test with `TODO.md`, then fix the readers with the new pictures as tests
+- [ ] The first new sale in the real game (`TODO.md`, part 5) and the rest of the hand test, then fix the readers with the new pictures as tests
 - [ ] Update Pillow to 13.1.0 and Qt to 6.12.2 when they are out
 - [ ] Split `Intake._accept`, the hardest function to follow, without changing what it does
