@@ -71,7 +71,7 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.settings = settings
-        self._layout: Layout | None = None
+        self.calibration: Layout | None = None
         self.view: View | None = None
         self.labels: list[Label] = []
         self._view_timer = self._timer(self._clear_view)
@@ -107,7 +107,7 @@ class Overlay(QWidget):
 
     def draw(self, painter: QPainter, scaling: float) -> None:
         """Everything is placed in real pixels, so display scaling cannot shift or blur it."""
-        if self._layout is None:
+        if self.calibration is None:
             return
         painter.scale(1 / scaling, 1 / scaling)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -133,7 +133,7 @@ class Overlay(QWidget):
         return timer
 
     def _show(self, window: GameWindow, layout: Layout) -> None:
-        self._layout = layout
+        self.calibration = layout
         screens.set_rect(self, Rect(window.x, window.y, window.width, window.height))
         self.show()
         self.update()
@@ -155,12 +155,12 @@ class Overlay(QWidget):
             self.hide()
 
     def _rect(self, x: float, y: float, w: float, h: float) -> QRectF:
-        left, top = to_window(self._layout, x, y)
-        right, bottom = to_window(self._layout, x + w, y + h)
+        left, top = to_window(self.calibration, x, y)
+        right, bottom = to_window(self.calibration, x + w, y + h)
         return QRectF(left, top, right - left, bottom - top)
 
     def _size(self, reference: float) -> float:
-        return reference * self._layout.pitch / tabs.PITCH
+        return reference * self.calibration.pitch / tabs.PITCH
 
     def _draw_grid(self, painter: QPainter) -> None:
         painter.setPen(QPen(QColor(255, 255, 255, 51), 1))
@@ -207,7 +207,7 @@ class Overlay(QWidget):
     def _draw_label(self, painter: QPainter, label: Label) -> None:
         text = f"{label.text} \u2713" if label.confirmed else label.text
         painter.setFont(_font(round(self._size(14))))
-        scale = self._layout.pitch / tabs.PITCH
+        scale = self.calibration.pitch / tabs.PITCH
         width = round(painter.fontMetrics().horizontalAdvance(text) / scale) + 14
         x, y = label_position(label.row, width)
         place = self._rect(x, y - 1, width, LABEL_HEIGHT)

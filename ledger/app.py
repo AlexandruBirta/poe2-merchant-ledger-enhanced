@@ -52,12 +52,13 @@ WHOLE = Rect(0, 0, 2560, 1440)
 
 @dataclass
 class Health:
-    game_found: bool = False
+    game_found: bool = False  # at any time since the start
     key_problems: dict[str, str] = field(default_factory=dict)
     ocr_ok: bool = True
     calibration_problem: str | None = None
     last_key: str = ""
     last_copy: str = ""
+    copy_ok: bool = True
 
 
 class Controller(QObject):
@@ -128,6 +129,16 @@ class Controller(QObject):
         self._show(self.flow.stop(), draw=False)
         self.data_changed.emit()
 
+    def new_league(self) -> None:
+        """Put all data aside and start empty."""
+        self._forget_picture()
+        self.store.archive(self._clock())
+        self.intake = Intake(self.store)
+        self._progress = (0, 0, 0)
+        self._say("New league started")
+        self.prices.refresh()
+        self.data_changed.emit()
+
     def clipboard_changed(self, read_text: Callable[[], str]) -> None:
         if not self._on or not self.flow.recorder.active or self._find_game() is None:
             return
@@ -154,7 +165,7 @@ class Controller(QObject):
 
     def game_tick(self) -> None:
         game = self._find_game()
-        self.health.game_found = game is not None
+        self.health.game_found |= game is not None
         if game == self._game:
             return
         before, self._game = self._game, game
@@ -192,6 +203,13 @@ class Controller(QObject):
             self._place_bar()
         if self.settings.monitors != known:
             self.settings_changed.emit()
+
+    def reset_places(self) -> None:
+        self.settings.reset_places()
+        if self.prices.is_open:
+            self.prices.open_at(self._default_prices())
+        self._place_bar()
+        self.settings_changed.emit()
 
     def _place_bar(self) -> None:
         if self._game and self._on:
@@ -360,26 +378,26 @@ class Controller(QObject):
         try:
             text = read_text()
         except OSError:
-            self._note_copy("the clipboard was locked")
+            self._note_copy("not recorded: the clipboard was locked")
             self._say("Press Ctrl+C again")
             return
         if self._last_copy and self._last_copy[0] == text and now - self._last_copy[1] < SAME_COPY:
             return  # Windows often reports one Ctrl+C several times
         self._last_copy = text, now
         if "Item Class:" not in text:
-            self._note_copy("the copied text was not an item")
+            self._note_copy("not recorded: the copied text was not an item")
             return
         try:
             item = parse_item(text)
         except ItemTextError as error:
-            self._note_copy(str(error))
+            self._note_copy(f"not recorded: {error}")
             self._say(str(error))
             return
         x, y = from_window(self._layout, *self._mouse(self._game))
         steady = self._item_at(x, y) == self._under_mouse and now - self._since >= STEADY
-        before = self._progress[0]
         self._show(self.flow.copy(item, tabs.cell_at(x, y), steady))
-        self._note_copy("item recorded" if self._progress[0] > before else "nothing new recorded, see the bar")
+        recorded = any(stored.item is item for stored in self.store.data.items)
+        self._note_copy("recorded" if recorded else "not recorded, the bar says why")
         self.prices.refresh()
         self.data_changed.emit()
 
@@ -415,6 +433,7 @@ class Controller(QObject):
         log.info("key %s", self.health.last_key)
 
     def _note_copy(self, result: str) -> None:
+        self.health.copy_ok = not result.startswith("not ")
         self.health.last_copy = f"{self._clock():%H:%M:%S} {result}"
         log.info("copy %s", self.health.last_copy)
 

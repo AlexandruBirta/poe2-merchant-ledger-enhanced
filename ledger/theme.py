@@ -1,5 +1,6 @@
 """One dark look for the bar and all windows."""
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
@@ -10,10 +11,10 @@ STYLE = f"""
 QWidget {{ color: {TEXT}; }}
 QMainWindow, QDialog, QMessageBox, QWidget#page, QWidget#prices {{ background: {PANEL}; }}
 QToolTip {{ background: {SURFACE}; color: {TEXT}; border: 1px solid {RAISED}; padding: 4px; }}
-QPushButton, QComboBox, QSpinBox, QLineEdit, QKeySequenceEdit {{
+QPushButton, QComboBox, QLineEdit, QKeySequenceEdit {{
     background: {SURFACE}; border: 1px solid {RAISED}; border-radius: 6px; padding: 5px 10px; }}
 QPushButton:hover, QComboBox:hover {{ background: {RAISED}; }}
-QPushButton:focus, QComboBox:focus, QSpinBox:focus, QLineEdit:focus, QTableWidget:focus {{ border-color: {YELLOW}; }}
+QPushButton:focus, QComboBox:focus, QLineEdit:focus, QTableWidget:focus {{ border-color: {YELLOW}; }}
 QPushButton:disabled {{ color: {MUTED}; }}
 QComboBox QAbstractItemView {{ background: {SURFACE}; selection-background-color: {RAISED}; }}
 QTabWidget::pane {{ border: none; }}
@@ -38,6 +39,7 @@ QMenu::item:selected {{ background: {RAISED}; }}
 
 
 def apply_dark(app: QApplication) -> None:
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)  # dark title bars
     app.setStyle("Fusion")
     font = QFont("Segoe UI")
     font.setPixelSize(13)
