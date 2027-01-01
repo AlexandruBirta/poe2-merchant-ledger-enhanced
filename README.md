@@ -233,7 +233,7 @@ it does.
 | Everything together | `app.py`, `__main__.py`, `store.py`, `settings.py` |
 
 🛡️ `tests/test_safety.py` fails if network code, simulated input, hooks or memory access are ever added, or if the screen or
-clipboard is read in a new place. The design and its decisions are in `docs/superpowers`. What to try by hand before a
+clipboard is read in a new place. The design and its decisions are in `docs/design`. What to try by hand before a
 release is in [`TODO.md`](TODO.md).
 
 ---

@@ -1,14 +1,12 @@
 # PoE2 Merchant Ledger, Iteration 1: Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A local Windows app that records which item is in which PoE2 merchant tab and labels each Sales History row with the tab it came from.
 
 **Architecture:** Pure readers turn a screenshot or copied text into plain data. Pure logic decides labels. A thin Windows layer supplies one capture per key press, PySide6 draws the overlay and window, and one JSON file holds the data.
 
 **Tech Stack:** Python 3.12, PySide6, NumPy, Pillow, PyWinRT (Windows text recognition), pytest.
 
-**Spec:** `docs/superpowers/specs/2027-01-01-iteration-1-design.md`
+**Spec:** `docs/design/specs/2027-01-01-iteration-1-design.md`
 
 ## Global Constraints
 

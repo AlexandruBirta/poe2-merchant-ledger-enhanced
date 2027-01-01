@@ -217,7 +217,7 @@ and the listing price (`Note: ~b/o 4 chaos`).
 Also settled: the newest sale is at the top, the game runs in borderless windowed mode, a selected green tab is
 recognizable, and Ctrl+C does **not** work in Sales History, so the hover popup is always read from the screen.
 
-The detailed build plan is `docs/superpowers/plans/2027-01-01-merchant-ledger-iteration-1.md`.
+The detailed build plan is `docs/design/plans/2027-01-01-merchant-ledger-iteration-1.md`.
 
 1. History reader, list and hover popup → reads the reference screenshots exactly.
 2. Item parser and matcher → tests for every rule and table row in section 8,
