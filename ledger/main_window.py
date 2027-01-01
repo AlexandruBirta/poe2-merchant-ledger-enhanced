@@ -1,0 +1,569 @@
+"""The main window: Home, Items, Sales, Settings and Help."""
+
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QFormLayout,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QKeySequenceEdit,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QStackedWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ledger import APP_NAME, NOTICE
+from ledger.app import Controller
+from ledger.bar import BUTTONS
+from ledger.flow import all_names
+from ledger.home import earnings, next_step, open_hovers, setup_steps
+from ledger.items import Price
+from ledger.layout import CalibrationError
+from ledger.matching import HOVER
+from ledger.overlay import COLOURS
+from ledger.prices import incomplete_tabs
+from ledger.theme import GREEN, MUTED, RED_TEXT, TEXT, YELLOW
+from ledger.window import (
+    CornerPicker,
+    LookFields,
+    Preview,
+    PricePanel,
+    fit_columns,
+    make_table,
+    price_words,
+    status,
+    when,
+)
+
+# Symbols of the font that comes with Windows 10 and 11.
+PAGES = {"Home": "\ue80f", "Items": "\ue719", "Sales": "\ue81c", "Settings": "\ue713", "Help": "\ue897"}
+SYMBOLS = "Segoe MDL2 Assets"
+GROUP_TITLES = {"SOLO": "Sold from Solo tabs", "GUILD": "Sold from Guild tabs", None: "Tab not known yet"}
+
+
+def label(text: str = "", kind: str = "") -> QLabel:
+    """Plain text on purpose: names from the game must never be taken for formatting."""
+    result = QLabel(text, wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+    result.setProperty("kind", kind)
+    return result
+
+
+def card(*parts: QWidget | QHBoxLayout | QFormLayout | QVBoxLayout, title: str = "") -> QFrame:
+    frame = QFrame()
+    frame.setProperty("kind", "card")
+    column = QVBoxLayout(frame)
+    column.setContentsMargins(18, 14, 18, 16)
+    column.setSpacing(8)
+    if title:
+        column.addWidget(label(title, "heading"))
+    for part in parts:
+        column.addWidget(part) if isinstance(part, QWidget) else column.addLayout(part)
+    column.addStretch(1)
+    return frame
+
+
+def row(*parts: QWidget, stretch: bool = True) -> QHBoxLayout:
+    line = QHBoxLayout()
+    for part in parts:
+        line.addWidget(part)
+    if stretch:
+        line.addStretch(1)
+    return line
+
+
+def symbol(sign: str, colour: str) -> QIcon:
+    picture = QPixmap(40, 40)
+    picture.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(picture)
+    font = QFont(SYMBOLS)
+    font.setPixelSize(32)
+    painter.setFont(font)
+    painter.setPen(colour)
+    painter.drawText(picture.rect(), Qt.AlignmentFlag.AlignCenter, sign)
+    painter.end()
+    return QIcon(picture)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, controller: Controller, rebind: Callable[[str, str], bool], folder: Path):
+        super().__init__()
+        self.controller, self.store, self.settings = controller, controller.store, controller.settings
+        self._rebind, self._folder = rebind, folder
+        self._filling = False
+        self.setWindowTitle(APP_NAME)
+        self.resize(1080, 780)
+        self.setMinimumSize(760, 520)
+        self.pages, self.nav = QStackedWidget(), QButtonGroup(self)
+        for page in (self._home_page, self._items_page, self._sales_page, self._settings_page, self._help_page):
+            self.pages.addWidget(page())
+        self.notice = label(NOTICE, "hint")
+        right = QVBoxLayout()
+        right.setContentsMargins(24, 20, 24, 12)
+        right.addWidget(self.pages, 1)
+        right.addWidget(self.notice)
+        page = QWidget(objectName="page")
+        whole = QHBoxLayout(page)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.setSpacing(0)
+        whole.addWidget(self._sidebar())
+        whole.addLayout(right, 1)
+        self.setCentralWidget(page)
+        self.open_page("Home")
+        self._clock = QTimer(self, interval=1000)
+        self._clock.timeout.connect(self._show_status)
+        controller.data_changed.connect(self._data_changed)
+
+    def _sidebar(self) -> QWidget:
+        bar = QWidget(objectName="sidebar")
+        bar.setFixedWidth(176)
+        column = QVBoxLayout(bar)
+        column.setContentsMargins(12, 20, 12, 16)
+        column.setSpacing(4)
+        column.addWidget(label("Merchant Ledger", "heading"))
+        column.addSpacing(12)
+        for number, (name, sign) in enumerate(PAGES.items()):
+            button = QPushButton(symbol(sign, TEXT), name, checkable=True)
+            button.setProperty("kind", "nav")
+            button.setProperty("alert", False)
+            self.nav.addButton(button, number)
+            column.addWidget(button)
+        self.nav.idClicked.connect(self.pages.setCurrentIndex)
+        column.addStretch(1)
+        self.game_state = label("", "hint")
+        column.addWidget(self.game_state)
+        return bar
+
+    def open_page(self, name: str) -> None:
+        number = list(PAGES).index(name)
+        self.nav.button(number).setChecked(True)
+        self.pages.setCurrentIndex(number)
+
+    def refresh(self) -> None:
+        self._show_data()
+        self._show_settings()
+        self._show_status()
+
+    def showEvent(self, _event) -> None:  # noqa: N802 (Qt name)
+        self.refresh()
+        self._clock.start()
+
+    def hideEvent(self, _event) -> None:  # noqa: N802
+        self._clock.stop()
+
+    def _data_changed(self) -> None:
+        if self.isVisible():
+            self._show_data()
+
+    def _show_data(self) -> None:
+        self._show_home()
+        self._show_items()
+        self._show_sales()
+
+    # Home
+
+    def _home_page(self) -> QWidget:
+        self.step_title, self.step_text = label("", "title"), label()
+        self.setup_lines = [label(), label()]
+        self.setup = card(*self.setup_lines, title="First steps")
+        self.earned = {group: label("", "value") for group in GROUP_TITLES}
+        sold = QHBoxLayout()
+        sold.setSpacing(12)
+        for group, title in GROUP_TITLES.items():
+            sold.addWidget(card(label(title, "hint"), self.earned[group]), 1)
+        self.summary = label("", "hint")
+        self.reads = label(
+            "One picture of the game window, once for each key you press. Item text, once for each Ctrl+C while you "
+            "record or check a tab. Nothing else, and never by itself. Pictures are not saved. Tabs, items, prices "
+            "and sales are stored only on this PC.",
+            "hint",
+        )
+        step = card(label("DO THIS NEXT", "hint"), self.step_title, self.step_text)
+        step.setProperty("kind", "main card")
+        inner = QWidget()
+        column = QVBoxLayout(inner)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(12)
+        column.addWidget(step)
+        column.addWidget(self.setup)
+        column.addLayout(sold)
+        column.addWidget(self.summary)
+        column.addWidget(card(self.reads, title="What this app reads"))
+        column.addStretch(1)
+        return _scrolling(inner)
+
+    def _show_home(self) -> None:
+        data, keys = self.store.data, self.settings.keys
+        step, steps = next_step(data, keys), setup_steps(data, keys)
+        self.step_title.setText(step.title)
+        self.step_text.setText(step.text)
+        for number, (line, part) in enumerate(zip(self.setup_lines, steps, strict=True), 1):
+            line.setText(f"{'\u2713' if part.done else number}   {part.title}")
+            line.setStyleSheet(f"color: {GREEN if part.done else TEXT}")
+        self.setup.setVisible(not all(part.done for part in steps))
+        for group, amounts in earnings(data).items():
+            words = "\n".join(price_words(Price(amount, currency)) for currency, amount in amounts.items())
+            self.earned[group].setText(words or "Nothing yet")
+        items = sum(i.state == "present" and i.item is not None for i in data.items)
+        tabs = sum(t.checked_at is not None and not t.skipped for t in data.tabs)
+        self.summary.setText(f"Items recorded: {items}    Tabs: {tabs}    Sales that need a hover: {open_hovers(data)}")
+
+    # Items
+
+    def _items_page(self) -> QWidget:
+        self.tabs_table = make_table("Tab", "Items", "State", "Last look", wide=2, name="Merchant tabs")
+        self.tabs_table.itemSelectionChanged.connect(self._choose_tab)
+        self.skip = QPushButton("This tab does not exist any more", enabled=False)
+        self.skip.clicked.connect(self._skip_tab)
+        self.panel = PricePanel(self.store, searchable=True)
+        self.panel.changed.connect(self._data_changed)
+        return _page("Items", self.tabs_table, row(self.skip), self.panel, stretch={1: 2, 3: 5})
+
+    def _show_items(self) -> None:
+        data = self.store.data
+        known, missing = {t.name: t for t in data.tabs}, incomplete_tabs(data)
+        chosen = self._chosen_tab()
+        self.tabs_table.blockSignals(True)
+        names = all_names(set(known))
+        self.tabs_table.setRowCount(len(names))
+        for n, name in enumerate(names):
+            tab = known.get(name)
+            here = [i for i in data.items if tab and i.tab_id == tab.id and i.state == "present"]
+            if tab and tab.skipped:
+                state, colour = "does not exist", MUTED
+            elif tab is None or tab.checked_at is None:
+                state, colour = "not recorded yet", YELLOW
+            elif name in missing:
+                left = sum(i.item is None for i in here)
+                state = f"not complete, {left} without details" if left else "not complete, record it again"
+                colour = YELLOW
+            else:
+                state, colour = "complete", GREEN
+            for column, text in enumerate((name, str(len(here)), state, when(tab.checked_at if tab else None))):
+                self.tabs_table.setItem(n, column, _cell(text, colour if column == 2 else None))
+            if name == chosen:
+                self.tabs_table.selectRow(n)
+        fit_columns(self.tabs_table)
+        self.tabs_table.blockSignals(False)
+        self.panel.refresh()
+
+    def _chosen_tab(self) -> str | None:
+        rows = self.tabs_table.selectionModel().selectedRows()
+        return self.tabs_table.item(rows[0].row(), 0).text() if rows else None
+
+    def _choose_tab(self) -> None:
+        name = self._chosen_tab()
+        tab = next((t for t in self.store.data.tabs if t.name == name), None)
+        self.skip.setEnabled(name is not None and not (tab and tab.skipped))
+        self.panel.tab_filter.setCurrentText(name or "All tabs")
+
+    def _skip_tab(self) -> None:
+        name = self._chosen_tab()
+        question = f"Forget {name} and the items in it? Sales that were already found are kept."
+        if any(t.name == name and t.checked_at for t in self.store.data.tabs) and not self._is_sure(name, question):
+            return
+        self.controller.flow.skip(name)
+        self.skip.setEnabled(False)
+        self._data_changed()
+
+    def _is_sure(self, title: str, question: str) -> bool:
+        return QMessageBox.question(self, title, question) == QMessageBox.StandardButton.Yes
+
+    # Sales
+
+    def _sales_page(self) -> QWidget:
+        self.sales_filter = QComboBox(accessibleName="Which sales to show")
+        self.sales_filter.addItems(["All sales", "Needs a hover", "Solo", "Guild"])
+        self.sales_search = QLineEdit(placeholderText="Search item", accessibleName="Search item", maximumWidth=260)
+        self.sales_search.setClearButtonEnabled(True)
+        self.sales_filter.currentTextChanged.connect(self._filter_sales)
+        self.sales_search.textChanged.connect(self._filter_sales)
+        self.sales_table = make_table("Item", "Sold for", "From", "Why", "First seen", wide=3, name="Sales")
+        self.sales_hint = label("", "hint")
+        parts = row(self.sales_filter, self.sales_search), self.sales_table, self.sales_hint
+        return _page("Sales", *parts, stretch={2: 1})
+
+    def _show_sales(self) -> None:
+        sales = self.store.data.sales
+        self.sales_table.setRowCount(len(sales))
+        for n, sale in enumerate(sales):
+            name = f"{sale.name} ..." if sale.maybe_cut else sale.name
+            source = f"{sale.label} \u2713" if sale.confirmed else sale.label
+            texts = name, price_words(sale.price), source, sale.reason, when(sale.first_seen)
+            for column, text in enumerate(texts):
+                self.sales_table.setItem(n, column, _cell(text))
+            cell = self.sales_table.item(n, 2)
+            cell.setBackground(QColor(COLOURS[sale.group or sale.label]))
+            cell.setForeground(QColor("#FFFFFF"))
+        fit_columns(self.sales_table)
+        self._filter_sales()
+
+    def _filter_sales(self) -> None:
+        choice, search, shown = self.sales_filter.currentText(), self.sales_search.text().casefold(), 0
+        for n, sale in enumerate(self.store.data.sales[: self.sales_table.rowCount()]):
+            fits = {
+                "Needs a hover": sale.label == HOVER and not sale.baseline,
+                "Solo": sale.group == "SOLO",
+                "Guild": sale.group == "GUILD",
+            }.get(choice, True)
+            fits = fits and search in sale.name.casefold()
+            self.sales_table.setRowHidden(n, not fits)
+            shown += fits
+        if not self.store.data.sales:
+            self.sales_hint.setText(
+                f"No sales yet. Open Sales History in the game and press {self.settings.keys['check']}."
+            )
+        else:
+            self.sales_hint.setText(f"{shown} of {len(self.store.data.sales)} sales, newest first")
+
+    # Settings
+
+    def _settings_page(self) -> QWidget:
+        s = self.settings
+        self.look_fields = {"red": LookFields("To record", s.red), "green": LookFields("Recorded", s.green)}
+        self.grid_lines = QCheckBox("Show grid lines")
+        self.label_seconds = QSpinBox(minimum=5, maximum=60, suffix=" seconds")
+        self.bar_scale = QSpinBox(minimum=70, maximum=200, singleStep=5, suffix=" %")
+        self.preview = Preview(s)
+        self.key_fields, self.key_message = {}, label()
+        self.key_message.setStyleSheet(f"color: {RED_TEXT}")
+        looks, keys, more = QHBoxLayout(), QFormLayout(), QFormLayout()
+        for fields in self.look_fields.values():
+            looks.addWidget(fields)
+            fields.changed.connect(self._settings_edited)
+        for action, (_, text) in BUTTONS.items():
+            field = QKeySequenceEdit(QKeySequence(s.keys[action]), maximumSequenceLength=1)
+            field.editingFinished.connect(lambda action=action: self._key_edited(action))
+            self.key_fields[action] = field
+            for line in field.findChildren(QLineEdit):
+                line.setAccessibleName(f"Key for {text.split(':')[0]}")
+            keys.addRow(text.split(":")[0], field)
+        more.addRow("", self.grid_lines)
+        more.addRow("Labels in Sales History stay for", self.label_seconds)
+        more.addRow("Size of the bar", self.bar_scale)
+        self.grid_lines.toggled.connect(self._settings_edited)
+        self.label_seconds.valueChanged.connect(self._settings_edited)
+        self.bar_scale.valueChanged.connect(self._settings_edited)
+        self.reset_look = QPushButton("Reset look")
+        self.reset_look.clicked.connect(self._reset_look)
+        self.reset_places = QPushButton("Reset window places")
+        self.reset_places.clicked.connect(self._reset_places)
+        hint = label("Click a field and press the new key. The keys work only while the game is in front.", "hint")
+        inner = QWidget()
+        grid = QGridLayout(inner)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(12)
+        grid.addWidget(card(hint, keys, self.key_message, title="Keys"), 0, 0)
+        grid.addWidget(card(more, row(self.reset_places), title="Bar and labels"), 0, 1)
+        grid.addWidget(card(self.preview, looks, row(self.reset_look), title="Look of items"), 1, 0, 1, 2)
+        grid.setRowStretch(2, 1)
+        return _page("Settings", _scrolling(inner), stretch={1: 1})
+
+    def _show_settings(self) -> None:
+        s, self._filling = self.settings, True
+        self.look_fields["red"].show_look(s.red)
+        self.look_fields["green"].show_look(s.green)
+        self.grid_lines.setChecked(s.grid_lines)
+        self.label_seconds.setValue(s.label_seconds)
+        self.bar_scale.setValue(s.bar_scale)
+        for action, field in self.key_fields.items():
+            field.setKeySequence(QKeySequence(s.keys[action]))
+        self._filling = False
+        self.preview.update()
+
+    def _settings_edited(self) -> None:
+        if self._filling:
+            return
+        s = self.settings
+        s.red, s.green = self.look_fields["red"].look, self.look_fields["green"].look
+        s.grid_lines, s.label_seconds = self.grid_lines.isChecked(), self.label_seconds.value()
+        if self.sender() is self.bar_scale:  # the bar may have been resized with the mouse meanwhile
+            self.controller.bar.set_scale(self.bar_scale.value())
+        self._settings_changed()
+
+    def _settings_changed(self) -> None:
+        self.preview.update()
+        self.controller.overlay.update()
+        self.controller.settings_changed.emit()
+
+    def _key_edited(self, action: str) -> None:
+        field = self.key_fields[action]
+        keys = field.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
+        if keys != self.settings.keys[action]:
+            self.key_message.setText(self.change_key(action, keys))
+            field.setKeySequence(QKeySequence(self.settings.keys[action]))
+
+    def change_key(self, action: str, keys: str) -> str:
+        """Use another key. Returns what is wrong, or an empty text."""
+        try:
+            self.settings.set_key(action, keys)
+        except ValueError as error:
+            return f"{error}. Use F1 to F24, or Ctrl, Alt or Shift with a letter or digit"
+        self._rebind(action, keys)
+        self.controller.bar.set_key_problem(action, "")
+        self._settings_changed()
+        self._show_home()
+        return ""
+
+    def _reset_look(self) -> None:
+        self.settings.reset_look()
+        self._show_settings()
+        self._settings_changed()
+
+    def _reset_places(self) -> None:
+        self.controller.reset_places()
+        self._show_settings()
+
+    # Help
+
+    def _help_page(self) -> QWidget:
+        self.status_grid = QGridLayout()
+        self.status_grid.setColumnStretch(2, 1)
+        self.status_lines: list[tuple[QLabel, QLabel, QLabel]] = []
+        open_log, open_folder = QPushButton("Open log"), QPushButton("Open data folder")
+        open_log.clicked.connect(lambda: open_path(self._folder / "ledger.log"))
+        open_folder.clicked.connect(lambda: open_path(self._folder))
+        self.start_again = QPushButton("Set a new starting point ...")
+        self.start_again.clicked.connect(self._start_again)
+        self.new_league = QPushButton("New league ...")
+        self.new_league.clicked.connect(self._new_league)
+        inner = QWidget()
+        column = QVBoxLayout(inner)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(12)
+        column.addWidget(card(self.status_grid, row(open_log, open_folder), title="Is everything working?"))
+        column.addWidget(self._calibration_card())
+        column.addWidget(card(row(self.start_again, self.new_league), title="Start over"))
+        column.addStretch(1)
+        return _page("Help", _scrolling(inner), stretch={1: 1})
+
+    def _show_status(self) -> None:
+        health = self.controller.health
+        lines = status(health)
+        while len(self.status_lines) < len(lines):
+            parts = label(), label(), label()
+            parts[1].setWordWrap(False)
+            for column, part in enumerate(parts):
+                self.status_grid.addWidget(part, len(self.status_lines), column, Qt.AlignmentFlag.AlignTop)
+            self.status_lines.append(parts)
+        for (mark, name, text), line in zip(self.status_lines, lines, strict=True):
+            mark.setText("\u2713" if line.ok else "\u2717")
+            mark.setStyleSheet(f"color: {GREEN if line.ok else RED_TEXT}")
+            name.setText(line.name)
+            text.setText(line.text)
+        found = health.game_found
+        self.game_state.setText("\u25cf Game found" if found else "\u25cb Waiting for the game")
+        self.game_state.setStyleSheet(f"color: {GREEN if found else MUTED}")
+        # A game that is not running is no fault of the setup.
+        alert = any(not line.ok and line.name != "Game" for line in lines)
+        button = self.nav.button(list(PAGES).index("Help"))
+        if button.property("alert") != alert:
+            button.setProperty("alert", alert)
+            button.setIcon(symbol(PAGES["Help"], RED_TEXT if alert else TEXT))
+            button.setToolTip("Something needs your attention" if alert else "")
+            button.style().unpolish(button)
+            button.style().polish(button)
+        self._show_calibration()
+
+    def _start_again(self) -> None:
+        question = "Treat all sales listed at the next check as old? Sales read so far are kept."
+        if self._is_sure("New starting point", question):
+            self.controller.intake.start_again(datetime.now().astimezone())
+
+    def _new_league(self) -> None:
+        question = "Put all tabs, items and sales aside and start empty? The old data stays in the data folder."
+        if self._is_sure("New league", question):
+            self.controller.new_league()
+            self.refresh()
+
+    def _calibration_card(self) -> QWidget:
+        self.calibration_text = label()
+        self.calibrate_again = QPushButton("Calibrate again")
+        self.calibrate_again.clicked.connect(self._calibrate_again)
+        self.picker = CornerPicker()
+        self.use_corners = QPushButton("Use these corners")
+        self.use_corners.clicked.connect(self._use_corners)
+        self._shown_picture: Image.Image | None = None
+        self._calibration_shown = False
+        buttons = row(self.calibrate_again, self.use_corners)
+        return card(self.calibration_text, buttons, self.picker, title="Do the frames fit your items?")
+
+    def _show_calibration(self) -> None:
+        picture, problem = self.controller.failed_picture, self.controller.health.calibration_problem
+        if self._calibration_shown and picture is self._shown_picture:
+            return
+        self.picker.setVisible(picture is not None)
+        self.use_corners.setVisible(picture is not None)
+        if picture is None:
+            self.calibration_text.setText(
+                "The app finds the slots by itself when you press a key in a merchant tab. If the frames do not fit, "
+                "calibrate again."
+            )
+        else:
+            self.picker.set_picture(picture)
+            self.calibration_text.setText(
+                f"{problem}. First try again with the mouse off the grid. If that does not help, drag the two corners "
+                "of the yellow frame exactly onto the corners of the slots. Arrow keys move a corner by one pixel."
+            )
+        self._shown_picture, self._calibration_shown = picture, True
+
+    def _calibrate_again(self) -> None:
+        self.controller.calibrate_again()
+        keys = self.settings.keys
+        self.calibration_text.setText(f"Open a merchant tab in the game and press {keys['check']}.")
+
+    def _use_corners(self) -> None:
+        try:
+            self.controller.calibrate_by_hand(self.picker.corners)
+        except CalibrationError as error:
+            self.calibration_text.setText(f"These corners do not fit: {error}")
+            return
+        self._show_calibration()
+        self.calibration_text.setText("Done. Press a key in the merchant tab and check that the frames fit the items.")
+
+
+def _page(title: str, *parts, stretch: dict[int, int]) -> QWidget:
+    """A page with its title. `stretch` names the parts that take the free room, the title is number 0."""
+    page = QWidget()
+    column = QVBoxLayout(page)
+    column.setContentsMargins(0, 0, 0, 0)
+    column.setSpacing(10)
+    column.addWidget(label(title, "title"))
+    for part in parts:
+        column.addWidget(part) if isinstance(part, QWidget) else column.addLayout(part)
+    for number, share in stretch.items():
+        column.setStretch(number, share)
+    return page
+
+
+def _scrolling(inner: QWidget) -> QScrollArea:
+    area = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
+    area.setWidget(inner)
+    return area
+
+
+def _cell(text: str, colour: str | None = None) -> QTableWidgetItem:
+    cell = QTableWidgetItem(text)
+    if colour:
+        cell.setForeground(QColor(colour))
+    return cell
+
+
+def open_path(path: Path) -> None:
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))

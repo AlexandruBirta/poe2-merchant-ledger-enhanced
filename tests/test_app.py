@@ -580,3 +580,26 @@ def test_problem_after_a_click_is_shown(w, merchant, monkeypatch):
     monkeypatch.setattr(w.store, "save", lambda: (_ for _ in ()).throw(OSError()))
     w.c.click("record_tab")
     assert w.message == "Something failed. See Status"
+
+
+def test_one_ctrl_c_reads_the_clipboard_once(w, merchant):
+    """GGG's rule: one reading for each key press, however often Windows reports it."""
+    w.key("record_tab", merchant)
+    reads = []
+    w.mouse = FIRST_SLOT
+    w.c.mouse_tick()
+    w.later(0.5)
+    for _ in range(4):
+        w.c.clipboard_changed(lambda: reads.append(1) or item().raw)
+        w.later(0.02)
+    assert len(reads) == 1 and len(w.view.green) == 1
+
+
+def test_quick_copies_of_different_items_all_count(w, merchant):
+    w.key("record_tab", merchant)
+    for col in range(3):
+        w.mouse = (23 + 70 * col + 30, 250)
+        w.c.mouse_tick()
+        w.later(0.2)
+        w.c.clipboard_changed(lambda col=col: item(f"Glyph Scar{col} Sapphire").raw)
+    assert len(w.view.green) == 3

@@ -5,25 +5,37 @@ from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
 PANEL, SURFACE, RAISED, TEXT, MUTED = "#16181D", "#23262E", "#323743", "#E8EAED", "#A5ABB6"
+RED_TEXT = "#FF8787"
 RED, GREEN, YELLOW = "#E03131", "#40C057", "#F2C037"
 
 STYLE = f"""
 QWidget {{ color: {TEXT}; }}
 QMainWindow, QDialog, QMessageBox, QWidget#page, QWidget#prices {{ background: {PANEL}; }}
+QWidget#sidebar {{ background: #101216; }}
+QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
+QFrame[kind="card"], QFrame[kind="main card"] {{ background: #1D2026; border: 1px solid #2A2E37; border-radius: 12px; }}
+QFrame[kind="main card"] {{ border: 1px solid {YELLOW}; }}
+QLabel[kind="title"] {{ font-size: 22px; font-weight: 600; }}
+QLabel[kind="heading"] {{ font-size: 15px; font-weight: 600; }}
+QLabel[kind="value"] {{ font-size: 18px; font-weight: 600; }}
+QLabel[kind="hint"] {{ color: {MUTED}; }}
 QToolTip {{ background: {SURFACE}; color: {TEXT}; border: 1px solid {RAISED}; padding: 4px; }}
 QPushButton, QComboBox, QLineEdit, QKeySequenceEdit {{
-    background: {SURFACE}; border: 1px solid {RAISED}; border-radius: 6px; padding: 5px 10px; }}
+    background: {SURFACE}; border: 1px solid {RAISED}; border-radius: 6px; padding: 6px 12px; }}
 QPushButton:hover, QComboBox:hover {{ background: {RAISED}; }}
 QPushButton:focus, QComboBox:focus, QLineEdit:focus, QTableWidget:focus {{ border-color: {YELLOW}; }}
+QPushButton[kind="nav"] {{
+    background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 9px 12px; text-align: left; }}
+QPushButton[kind="nav"]:hover {{ background: {SURFACE}; }}
+QPushButton[kind="nav"]:checked {{ background: {RAISED}; }}
+QPushButton[kind="nav"]:focus {{ border-color: {YELLOW}; }}
+QPushButton[alert="true"] {{ color: {RED_TEXT}; }}
 QPushButton:disabled {{ color: {MUTED}; }}
 QComboBox QAbstractItemView {{ background: {SURFACE}; selection-background-color: {RAISED}; }}
-QTabWidget::pane {{ border: none; }}
-QTabBar::tab {{ background: {PANEL}; color: {MUTED}; padding: 8px 16px; border-bottom: 2px solid transparent; }}
-QTabBar::tab:selected {{ color: {TEXT}; border-bottom-color: {YELLOW}; }}
-QTabBar::tab:hover {{ color: {TEXT}; }}
 QTableWidget, QPlainTextEdit {{
     background: {SURFACE}; alternate-background-color: #1D2026; border: 1px solid {RAISED}; border-radius: 6px;
     gridline-color: transparent; selection-background-color: {RAISED}; selection-color: {TEXT}; }}
+QTableWidget::item {{ padding: 0 8px; }}
 QHeaderView::section {{ background: {PANEL}; color: {MUTED}; border: none; padding: 6px 8px; }}
 QTableCornerButton::section {{ background: {PANEL}; border: none; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {MUTED}; border-radius: 4px; }}

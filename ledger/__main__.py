@@ -16,13 +16,14 @@ from ledger.app import GAME_MS, Controller
 from ledger.bar import Bar
 from ledger.flow import Flow
 from ledger.intake import Intake
+from ledger.main_window import MainWindow, open_path
 from ledger.overlay import Overlay
 from ledger.recording import Recorder
 from ledger.settings import load
 from ledger.store import Store, StoreError
 from ledger.theme import apply_dark
 from ledger.tray import Tray, app_icon
-from ledger.window import MainWindow, PricesWindow, open_path
+from ledger.window import PricesWindow
 
 log = logging.getLogger("ledger")
 

@@ -41,6 +41,7 @@ from ledger.win import GameWindow
 log = logging.getLogger("ledger")
 
 READ = {"record_tab": "current", "record_all": "all", "check": None}
+REPEATED = timedelta(milliseconds=150)  # several notices of one Ctrl+C
 SAME_COPY = timedelta(milliseconds=300)
 STEADY = timedelta(milliseconds=100)
 MOUSE_MS, GAME_MS = 20, 250
@@ -96,6 +97,7 @@ class Controller(QObject):
         self._rows: list[tuple[Row, int | None]] = []
         self._progress = (0, 0, 0)
         self._bars_hidden = False
+        self._last_notice: datetime | None = None
         self._last_copy: tuple[str, datetime] | None = None
         self._under_mouse, self._since = None, clock()
         prices.moved.connect(self._prices_moved)
@@ -145,12 +147,16 @@ class Controller(QObject):
         self.data_changed.emit()
 
     def clipboard_changed(self, read_text: Callable[[], str]) -> None:
+        """Windows often reports one Ctrl+C several times, but it may be read only once."""
         if not self._on or not self.flow.recorder.active or self._find_game() is None:
             return
         try:
-            self._copied(read_text)
+            if self._last_notice is None or not timedelta(0) <= self._clock() - self._last_notice < REPEATED:
+                self._copied(read_text)
         except Exception as error:
             self.failed(error)
+        finally:
+            self._last_notice = self._clock()
 
     def mouse_tick(self) -> None:
         """Only the mouse position is looked at: is it still on one item, or on its way to another tab?"""

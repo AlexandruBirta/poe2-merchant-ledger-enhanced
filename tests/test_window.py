@@ -8,7 +8,7 @@ from PIL import Image
 from PySide6.QtCore import QEvent, QLockFile, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QMessageBox, QPushButton, QTableWidget
 
 from ledger import NOTICE
 from ledger.__main__ import App, main, set_up_log
@@ -251,19 +251,92 @@ def test_reset_places(program):
     assert p.settings.bar_position is None and p.settings.bar_scale == 100
 
 
-def test_first_start_shows_steps(program, monkeypatch):
+def test_home_leads_through_the_setup(program):
     p = program(filled=False)
-    window = p.window
+    p.window.refresh()
+    assert p.window.step_title.text() == "Set the starting point" and not p.window.setup.isHidden()
+    p.store.data.sales.append(Sale(2, "x", False, Price(Decimal(1), "Chaos Orb"), True, False, at(0), "UNKNOWN", None,
+                                   None, "", False, False))  # fmt: skip
+    p.store.data.tabs.append(Tab(1, "Solo 1", "SOLO", at(0), True, False))
+    p.window.refresh()
+    assert p.window.step_title.text() == "You are all set" and p.window.setup.isHidden()
+
+
+def test_home_shows_what_was_sold_from_where(program):
+    window = program().window
     window.refresh()
-    assert [done for done, _ in window.steps()] == [False, False, False] and not window.steps_label.isHidden()
-    store = p.store
-    store.data.tabs.append(Tab(1, "Solo 1", "SOLO", at(0), False, False))
-    assert [done for done, _ in window.steps()] == [True, False, False]
-    store.data.sales.append(Sale(2, "x", False, Price(Decimal(1), "Chaos Orb"), True, False, at(0), "UNKNOWN", None,
-                                 None, "", False, False))  # fmt: skip
-    store.data.tabs[0].complete = True
+    assert window.earned["GUILD"].text() == "3 exalted" and window.earned["SOLO"].text() == "Nothing yet"
+
+
+def test_home_says_what_is_read(program):
+    text = program().window.reads.text()
+    assert "once" in text and "Ctrl+C" in text and "this PC" in text
+
+
+def test_sidebar_opens_every_page(program):
+    window = program().window
+    assert [b.text() for b in window.nav.buttons()] == ["Home", "Items", "Sales", "Settings", "Help"]
+    for number, button in enumerate(window.nav.buttons()):
+        button.click()
+        assert window.pages.currentIndex() == number
+
+
+def test_help_is_marked_when_something_is_wrong(program):
+    p = program()
+    p.controller.health.game_found = True
+    p.window.refresh()
+    assert p.window.nav.buttons()[4].property("alert") is False
+    p.controller.health.calibration_problem = "The slots are not square"
+    p.window.refresh()
+    assert p.window.nav.buttons()[4].property("alert") is True
+
+
+def more_sales(store):
+    for number, (name, label, group, baseline) in enumerate((
+        ("Doom Ring", "HOVER", None, False), ("Old Ring", "HOVER", None, True), ("Doom Loop", "Solo 1", "SOLO", False),
+    )):  # fmt: skip
+        store.data.sales.append(Sale(30 + number, name, False, Price(Decimal(1), "Chaos Orb"), baseline, False, at(4),
+                                     label, group, None, "why", False, False))  # fmt: skip
+
+
+@pytest.mark.parametrize("choice,search,names", [
+    ("All sales", "", ["Glyph Scar2 Sapphire", "Doom Ring", "Old Ring", "Doom Loop"]),
+    ("Needs a hover", "", ["Doom Ring"]),
+    ("Solo", "", ["Doom Loop"]),
+    ("Guild", "", ["Glyph Scar2 Sapphire"]),
+    ("All sales", "doom", ["Doom Ring", "Doom Loop"]),
+])  # fmt: skip
+def test_sales_filter_and_search(program, choice, search, names):
+    p = program()
+    more_sales(p.store)
+    p.window.refresh()
+    p.window.sales_filter.setCurrentText(choice)
+    p.window.sales_search.setText(search)
+    assert [r[0] for r in rows(p.window.sales_table)] == names
+
+
+def test_items_search(program):
+    window = program().window
     window.refresh()
-    assert all(done for done, _ in window.steps()) and window.steps_label.isHidden()
+    window.panel.search.setText("scar1")
+    assert [r[2] for r in rows(window.panel.table)] == ["Glyph Scar1 Sapphire"]
+
+
+def test_item_text_is_never_shown_as_html(program):
+    p = program()
+    p.store.data.items[0].item = item("Glyph <img src=x>", stat="<b>bold</b>")
+    p.window.refresh()
+    p.window.panel.table.selectRow(0)
+    assert p.window.panel.stats.textFormat() == Qt.TextFormat.PlainText and "<b>" in p.window.panel.stats.text()
+
+
+def test_every_control_has_a_name_for_screen_readers(program):
+    window = program().window
+    for kind in (QPushButton, QComboBox, QLineEdit, QTableWidget):
+        for control in window.findChildren(kind):
+            if control.parent() and not control.objectName().startswith("qt_"):
+                text = control.text() if kind is QPushButton else ""
+                assert text or control.accessibleName(), control
 
 
 def test_window_states_the_notice(program):
@@ -302,7 +375,7 @@ def test_corner_picker_uses_picture_pixels(app):
 
 @pytest.mark.parametrize("health,name,hint", [
     (Health(game_found=False), "Game", "Windowed Fullscreen"),
-    (Health(key_problems={"check": "F7 is used by another program"}), "Keys", "Look and keys"),
+    (Health(key_problems={"check": "F7 is used by another program"}), "Keys", "Settings"),
     (Health(ocr_ok=False), "Text recognition", "English"),
     (Health(calibration_problem="The slots are not square"), "Calibration", "not square"),
     (Health(problem="12:00:00 PermissionError"), "Last problem", "PermissionError"),
@@ -399,3 +472,13 @@ def test_quit_works_although_saving_fails(program, monkeypatch, tmp_path):
     lock = QLockFile(str(tmp_path / "lock"))
     assert lock.tryLock(0)
     lock.unlock()
+
+
+def test_tables_fill_their_page(program):
+    window = program().window
+    window.show()
+    for number, table in ((1, window.tabs_table), (2, window.sales_table)):
+        window.nav.button(number).click()
+        window.refresh()
+        QApplication.processEvents()
+        assert abs(table.horizontalHeader().length() - table.viewport().width()) <= 2
