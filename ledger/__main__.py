@@ -3,7 +3,6 @@
 import logging
 import os
 import sys
-import traceback
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -120,8 +119,11 @@ class App:
         self.hotkeys.set_active(False)
         for window in (self.overlay, self.bar, self.prices, self.window, self.tray):
             window.hide()
-        self.store.save()
-        self.save_settings()
+        for save in (self.store.save, self.save_settings):
+            try:
+                save()  # everything important was saved before, so a full disk must not keep the app alive
+            except Exception as error:
+                self.controller.failed(error)
         log.info("stopped")
         log.removeHandler(self._log)
         self._log.close()
@@ -149,11 +151,6 @@ def set_up_log(folder: Path) -> RotatingFileHandler:
     return handler
 
 
-def _log_unexpected(kind, _error, trace) -> None:
-    steps = (f"{step.filename}:{step.lineno}" for step in traceback.extract_tb(trace))
-    log.error("%s at %s", kind.__name__, " > ".join(steps))
-
-
 def main(folder: Path | None = None) -> int:
     folder = folder or Path(os.environ["LOCALAPPDATA"]) / "PoE2MerchantLedgerEnhanced"
     folder.mkdir(parents=True, exist_ok=True)
@@ -171,7 +168,7 @@ def main(folder: Path | None = None) -> int:
     except StoreError as error:
         QMessageBox.critical(None, APP_NAME, f"{error}\n\nNothing was changed. Rename the file to start empty.")
         return 1
-    sys.excepthook = _log_unexpected
+    sys.excepthook = lambda _kind, error, _trace: app.controller.failed(error)
     app.start()
     return qt.exec()
 

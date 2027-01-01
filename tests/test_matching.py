@@ -361,3 +361,31 @@ def test_record_over_then_check(w):
     sale = w.sale()
     w.settle()
     assert sale.item_id == old.id
+
+
+def test_sale_without_readable_price_needs_a_hover(w):
+    thing = w.item("G1")
+    sale = w.sale()
+    sale.price = None
+    w.settle()
+    assert sale.label == "HOVER" and thing.state == "present"
+    w.hover(sale)
+    assert sale.label == "Guild 1" and thing.state == "sold"
+
+
+def test_sale_without_readable_price_counts_as_rival(w):
+    w.item("G1")
+    first, second = w.sale(), w.sale(minute=11)
+    second.price = None
+    w.settle()
+    assert first.label == "HOVER"
+
+
+@pytest.mark.parametrize("other", ["G3", "S5"])
+def test_item_sold_by_an_undecided_hover_is_not_marked_unsold(w, other):
+    first, second = w.item("G1", minute=0), w.item(other, minute=0)
+    sale = w.sale()
+    w.hover(sale)
+    second.state, second.gone_at = "gone", at(11)
+    finish_check(w.store, at(20), True)
+    assert second.state == "gone" and first.state == "present"

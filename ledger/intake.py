@@ -4,6 +4,7 @@ Stored sales form unbroken stretches, newest first. Between two stretches sales 
 A page is accepted only if its place among the stretches is certain.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -46,9 +47,6 @@ class Intake:
         nothing = (None,) * len(page.rows)
         if page.filtered:
             return IntakeResult(nothing, "filtered", "Clear the search box first", 0)
-        unread = next((r for r in page.rows if r.price is None), None)
-        if unread:
-            return self._refuse(nothing, f"Price not readable: {unread.name}. Scroll a little, press again")
         stretches = self._stretches()
         try:
             places = self._places(page, stretches)
@@ -106,14 +104,19 @@ class Intake:
             if page.at_top and number == 0 and at > 0:
                 break
             pairs = [(rows[n], stretch[n + at]) for n in range(len(rows)) if 0 <= n + at < len(stretch)]
-            equal = sum(_key(r) == _key(s) for r, s in pairs)
+            equal = sum(_same(r, s) for r, s in pairs)
             if equal == len(pairs):
                 found.append(at)
-            elif equal >= OVERLAP and equal >= 0.6 * len(pairs):
+            elif equal >= OVERLAP and equal >= 0.6 * len(pairs) and not _one_kind(r for r, s in pairs if _same(r, s)):
                 close.append((at, pairs))
-        if len(found) > 1 and number == 0 and self.started_at and not page.at_top:
-            # Equal sales in a row: the scrollbar tells which ones, if it is precise enough. Its error grows with depth.
-            found = [at for at in found if abs(at - page.offset) + 0.04 * page.offset < 0.6] or found
+        if len(found) > 1 and number == 0:
+            found = [at for at in found if self._measured(page, at)] or found
+        sure = [at for at in found if self._is_sure(page, stretch, number, at)]
+        if found and not sure:
+            if any(at >= 0 for at in found):
+                raise _Unclear  # equal sales at the top edge: how many were scrolled past is unknown
+            return None  # equal sales at the bottom edge: the next page will show where the run ends
+        found = sure
         if not found and close:
             found = [at for at, pairs in close if all(_similar(r, s) for r, s in pairs)]
             if not found:
@@ -122,20 +125,44 @@ class Intake:
             raise _Unclear
         return found[0] if found else None
 
+    def _is_sure(self, page: HistoryPage, stretch: list[Sale], number: int, at: int) -> bool:
+        """Equal sales in a row that run over an edge of the page prove nothing: there may be more of them."""
+        rows, first, end = page.rows, max(0, -at), min(len(page.rows), len(stretch) - at)
+        if not _one_kind(rows[first:end]):
+            return True
+        if page.at_end and len(stretch) - at == len(rows):
+            return True  # both lists end here
+        if at < 0:
+            return len(stretch) - at < len(rows)
+        return number == 0 and self._measured(page, at)
+
     def _with_neighbour(self, page: HistoryPage, stretches: list[list[Sale]], places: list[tuple[int, int]]) -> list:
-        """Two equal rows are enough to join stretches if the rest of the page already fits exactly."""
+        """Two different rows are enough to join stretches if the rest of the page already fits exactly."""
         rows, end = page.rows, len(page.rows) - 2
-        if not places and page.at_top and stretches and end > 0 and _equal(rows[-2:], stretches[0][:2]):
+        differ = end > 0 and not _same(rows[-1], rows[-2])
+        if not places and page.at_top and stretches and differ and _equal(rows[-2:], stretches[0][:2]):
             return [(0, -end)]
         if len(places) != 1:
             return places
         number, at = places[0]
-        if number > 0 and at <= -2 and _equal(rows[:2], stretches[number - 1][-2:]):
+        if number > 0 and at <= -2 and _equal(rows[:2], stretches[number - 1][-2:]) and not _same(rows[0], rows[1]):
             return [(number - 1, len(stretches[number - 1]) - 2), places[0]]
-        if number + 1 < len(stretches) and 0 < len(stretches[number]) - at <= end:
+        if (differ or page.at_end) and number + 1 < len(stretches) and 0 < len(stretches[number]) - at <= end:
             if _equal(rows[-2:], stretches[number + 1][:2]):
                 return [places[0], (number + 1, -end)]
-        return places
+        return self._by_scrollbar(page, stretches, number, at) or places
+
+    def _by_scrollbar(self, page: HistoryPage, stretches: list[list[Sale]], number: int, at: int) -> list | None:
+        """More equal sales in a row than fit on a page: only the scrollbar tells how many there are."""
+        top, above = stretches[0], round(page.offset)
+        if number != 1 or at >= 0 or not self._measured(page, above) or above > len(top):
+            return None
+        return [(0, above), (1, at)] if _equal(page.rows[: len(top) - above], top[above:]) else None
+
+    def _measured(self, page: HistoryPage, at: int) -> bool:
+        """Is the scrollbar precise enough? Its error grows with depth."""
+        known = self.started_at is not None and not page.at_top
+        return known and abs(at - page.offset) + 0.04 * page.offset < 0.6
 
     def _joins(self, page: HistoryPage, stretches: list[list[Sale]], places: list[tuple[int, int]]) -> bool:
         (upper, at), (lower, below) = places
@@ -161,11 +188,19 @@ class Intake:
         number, at = places[0] if places else (0, 0)
         stretch, joined = stretches[number], len(places) == 2
         last = len(page.rows)
-        if not joined and number + 1 < len(stretches) and _equal(page.rows[-1:], stretches[number + 1][:1]):
-            last -= 1  # probably the first row of the next stretch. The next page will tell
+        if not joined and number + 1 < len(stretches):
+            # The last rows may be the first ones of the next stretch. They are left out until the next page tells.
+            below = stretches[number + 1]
+            most = min(len(below), len(page.rows) - max(0, len(stretch) - at), len(page.rows) - 1)
+            last -= next((n for n in range(most, 0, -1) if _equal(page.rows[-n:], below[:n])), 0)
         above, below = [], []
+        known = {sale.id: sale for sale in self.store.data.sales}
         for n in range(len(page.rows)):
-            if ids[n] is not None or n >= last:
+            if ids[n] is not None:
+                sale = known[ids[n]]
+                sale.price = sale.price or page.rows[n].price
+                continue
+            if n >= last:
                 continue
             # Everything older than the starting point belongs to it.
             older = baseline or (n + at >= len(stretch) and bool(stretch) and stretch[-1].baseline)
@@ -222,15 +257,21 @@ class Intake:
         return result("end", "Starting point set. Sales from now on count as new")
 
 
-def _key(row: Row | Sale) -> tuple:
-    return canonical(row.name), row.price
+def _same(a: Row | Sale, b: Row | Sale) -> bool:
+    """A price that could not be read fits every price."""
+    return canonical(a.name) == canonical(b.name) and (a.price == b.price or a.price is None or b.price is None)
+
+
+def _one_kind(rows: Iterable[Row]) -> bool:
+    first, *rest = rows
+    return all(_same(first, r) for r in rest)
 
 
 def _equal(rows: tuple[Row, ...], sales: list[Sale]) -> bool:
-    return len(rows) == len(sales) and all(_key(r) == _key(s) for r, s in zip(rows, sales, strict=True))
+    return len(rows) == len(sales) and all(_same(r, s) for r, s in zip(rows, sales, strict=True))
 
 
 def _similar(row: Row, sale: Sale) -> bool:
     """Same price, and the name differs at most by a misread letter or two."""
     a, b = canonical(row.name), canonical(sale.name)
-    return row.price == sale.price and SequenceMatcher(None, a, b).ratio() >= 0.8
+    return (row.price == sale.price or None in (row.price, sale.price)) and SequenceMatcher(None, a, b).ratio() >= 0.8

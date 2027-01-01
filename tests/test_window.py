@@ -1,10 +1,11 @@
 import logging
+import time
 from decimal import Decimal
 
 import pytest
 from helpers import at, item
 from PIL import Image
-from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtCore import QEvent, QLockFile, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -179,11 +180,17 @@ def test_tabs_page(program):
     assert "not complete" in shown["Solo 3"][1]
 
 
-def test_skip_a_tab_that_does_not_exist(program):
+def test_skip_a_tab_that_does_not_exist(program, monkeypatch):
     p = program()
     p.window.refresh()
     p.window.tabs_table.selectRow(0)
-    assert not p.window.skip.isEnabled()  # it was seen in the game
+    assert p.window.skip.isEnabled()  # it may have been renamed
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.No)
+    p.window.skip.click()
+    assert not p.store.data.tabs[0].skipped
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    p.window.skip.click()
+    assert p.store.data.tabs[0].skipped and not any(i.tab_id == 1 and i.state == "present" for i in p.store.data.items)
     p.window.tabs_table.selectRow(1)
     p.window.skip.click()
     assert next(t for t in p.store.data.tabs if t.name == "Solo 2").skipped
@@ -298,6 +305,7 @@ def test_corner_picker_uses_picture_pixels(app):
     (Health(key_problems={"check": "F7 is used by another program"}), "Keys", "Look and keys"),
     (Health(ocr_ok=False), "Text recognition", "English"),
     (Health(calibration_problem="The slots are not square"), "Calibration", "not square"),
+    (Health(problem="12:00:00 PermissionError"), "Last problem", "PermissionError"),
     (Health(last_copy="12:00:00 not recorded, see the bar", copy_ok=False), "Last Ctrl+C", "Ctrl+Alt+C"),
 ])  # fmt: skip
 def test_status_names_each_problem(health, name, hint):
@@ -358,7 +366,7 @@ def test_log_is_bounded_and_private(program, tmp_path):
     p = program()
     handler = next(h for h in logging.getLogger("ledger").handlers if hasattr(h, "maxBytes"))
     assert handler.maxBytes <= 1_000_000 and handler.backupCount <= 2
-    p.controller._failed(ValueError("Glyph Scar Sapphire 10 chaos"))
+    p.controller.failed(ValueError("Glyph Scar Sapphire 10 chaos"))
     p.controller._note_copy("recorded")
     text = (tmp_path / "ledger.log").read_text("utf-8")
     assert "ValueError" in text and "recorded" in text and "Glyph" not in text and "chaos" not in text
@@ -370,3 +378,24 @@ def test_log_is_set_up_once(tmp_path):
     assert logging.getLogger("ledger").handlers.count(second) == 1 and first not in logging.getLogger("ledger").handlers
     second.close()
     logging.getLogger("ledger").removeHandler(second)
+
+
+def test_long_list_is_refreshed_quickly(prices, store):
+    store.data.items *= 200
+    prices.open_at(Rect(100, 100, 680, 900))
+    start = time.perf_counter()
+    prices.refresh()
+    assert time.perf_counter() - start < 0.5
+
+
+def test_quit_works_although_saving_fails(program, monkeypatch, tmp_path):
+    p = program()
+    for part in (p.store, p):
+        monkeypatch.setattr(part, "save" if part is p.store else "save_settings", lambda: 1 / 0)
+    ended = []
+    monkeypatch.setattr(QApplication, "quit", lambda: ended.append(1))
+    p.quit()
+    assert ended and "ZeroDivisionError" in (tmp_path / "ledger.log").read_text("utf-8")
+    lock = QLockFile(str(tmp_path / "lock"))
+    assert lock.tryLock(0)
+    lock.unlock()

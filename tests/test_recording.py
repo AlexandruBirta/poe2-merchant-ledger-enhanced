@@ -1,6 +1,12 @@
+import io
+from dataclasses import replace
+
 import pytest
 from helpers import at, cell, item, reading
+from PIL import Image
 
+from ledger.flow import Flow
+from ledger.ocr import ReadError
 from ledger.recording import Recorder
 from ledger.store import Round, Store
 
@@ -341,3 +347,27 @@ def test_equal_twin_sold_in_the_same_tab(store, rec):
 def test_empty_tab_is_complete(store, rec):
     full(store)
     assert rec.press(reading("Guild 3"), at(0)).complete
+
+
+def dimmed(c, share):
+    with Image.open(io.BytesIO(c.icon)) as picture:
+        data = io.BytesIO()
+        picture.point(lambda v: round(v * share)).save(data, "PNG")
+    return replace(c, icon=data.getvalue())
+
+
+@pytest.mark.parametrize("share", [0.4, 0.6, 0.8, 1.2])
+def test_darker_or_brighter_picture_is_no_sale(store, rec, share):
+    cells = [cell(n, shade=60 + 25 * n) for n in range(5)]
+    record(rec, "Solo 7", *((c, item(f"Glyph Scar{c.col} Sapphire")) for c in cells))
+    with pytest.raises(ReadError, match="Highlight Items"):
+        rec.press(reading("Solo 7", *(dimmed(c, share) for c in cells)), at(5))
+    assert all(i.state == "present" for i in store.data.items)
+
+
+def test_dimmed_picture_does_not_start_a_round(store, rec):
+    cells = [cell(n, shade=60 + 25 * n) for n in range(5)]
+    record(rec, "Solo 7", *((c, item(f"Glyph Scar{c.col} Sapphire")) for c in cells))
+    with pytest.raises(ReadError):
+        Flow(rec, store).record("current", reading("Solo 7", *(dimmed(c, 0.5) for c in cells)), at(5))
+    assert store.data.round is None

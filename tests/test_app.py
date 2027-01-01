@@ -542,3 +542,41 @@ def test_health(w, merchant):
     assert health.game_found and health.calibration_problem is None
     assert "F8" in health.last_key and "recorded" in health.last_copy
     assert "Glyph" not in health.last_key + health.last_copy
+
+
+@pytest.mark.parametrize("x", [30, 830])
+def test_tab_list_and_arrows_refuse_copies(w, merchant, x):
+    w.key("record_all", merchant)
+    w.mouse = (x, 190)
+    w.c.mouse_tick()
+    w.copy(item().raw, (0, 0))
+    assert w.view.red == () and w.store.data.items[0].item is None
+
+
+def test_slow_handling_does_not_turn_one_copy_into_two(w, merchant, monkeypatch):
+    """The second notice of one Ctrl+C waits until the first one is handled."""
+    w.key("record_tab", merchant)
+    w.copy(item().raw, (0, 0))
+    w.mouse = (23 + 70 + 30, 250)
+    w.c.mouse_tick()
+    w.later(1)
+    monkeypatch.setattr(w.prices, "refresh", lambda: w.later(2))
+    for _ in range(3):
+        w.c.clipboard_changed(lambda: item().raw)
+    assert len(w.view.green) == 1
+
+
+def test_problem_is_in_health_until_a_key_works(w, merchant, monkeypatch):
+    monkeypatch.setattr(w.store, "save", lambda: (_ for _ in ()).throw(PermissionError("Glyph")))
+    w.key("record_tab", merchant)
+    assert "PermissionError" in w.c.health.problem and "Glyph" not in w.c.health.problem
+    monkeypatch.undo()
+    w.key("record_tab", merchant)
+    assert w.c.health.problem is None
+
+
+def test_problem_after_a_click_is_shown(w, merchant, monkeypatch):
+    w.key("record_tab", merchant)
+    monkeypatch.setattr(w.store, "save", lambda: (_ for _ in ()).throw(OSError()))
+    w.c.click("record_tab")
+    assert w.message == "Something failed. See Status"

@@ -121,6 +121,8 @@ In the price list, `sold?` means the slot became empty, but no sale was found ye
   be wrong. Record new items, or hover over the row to be sure.
 - 👯 **Identical items** (same name, price and stats) in a solo *and* a guild tab cannot be told apart by anyone.
 - 💱 **Changed a price?** Record the tab again. The app only knows prices you copied.
+- 🔂 **Nine or more equal sales in a row** (same name and price) can be more than one screen shows. The app then may not finish the
+  check. It says so instead of guessing.
 - 📜 The game's list is limited, probably to about 100 sales. Check before that many pile up.
 - 🧪 **This is a first version.** It was built and tested with screenshots at 2560 x 1440. Compare the first labels with what you know.
 
@@ -165,7 +167,10 @@ Open the app's window → **Status**. Each line with a ✗ says what to do.
 | `Open a merchant tab first` | The whole tab must be visible. Turn HDR off |
 | `Move the mouse off the grid` | An item popup hides part of the tab. Move the mouse away and press the key again |
 | `Could not read the tab names` | Use only `Solo` or `Guild` with a number, rising from left to right |
-| `Price not readable` | Scroll a little and press F7 again. Currencies the app does not know are refused, not guessed |
+| A sale shows `no price` | The price could not be read or its currency is unknown. Hover over the row and press F7 |
+| `The items look darker or brighter than before` | Clear the game's **Highlight Items** box and press the key again |
+| `Could not tell these rows apart` | Scroll a little so that different items are visible, then press F7 again |
+| Renamed or deleted a merchant tab | Window → **Tabs** → choose the old name → **This tab does not exist any more** |
 | `Rows were skipped` | Scroll up until about 3 rows you have already read are visible |
 | Ctrl+C does not turn an item green | Keep the mouse still on the item. The bar shows the reason |
 | `Modifier details are missing` | Try Ctrl+Alt+C |

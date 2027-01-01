@@ -59,6 +59,7 @@ class Health:
     last_key: str = ""
     last_copy: str = ""
     copy_ok: bool = True
+    problem: str | None = None  # the last unexpected error, until a key works again
 
 
 class Controller(QObject):
@@ -111,15 +112,19 @@ class Controller(QObject):
                 self._toggle_overlay()
             else:
                 self._read(action)
+                self.health.problem = None
         except Exception as error:
-            self._failed(error)
+            self.failed(error)
 
     def click(self, action: str) -> None:
         """A click never reads the screen: only a key press is a clear wish for one reading."""
         if action not in READ:
             self.key(action)
         elif READ[action] and self.flow.mode == READ[action]:
-            self.stop()
+            try:
+                self.stop()
+            except Exception as error:
+                self.failed(error)
         else:
             self._say(f"Press {self.settings.keys[action]} in the game")
 
@@ -145,17 +150,18 @@ class Controller(QObject):
         try:
             self._copied(read_text)
         except Exception as error:
-            self._failed(error)
+            self.failed(error)
 
     def mouse_tick(self) -> None:
         """Only the mouse position is looked at: is it still on one item, or on its way to another tab?"""
         if self._game is None or self._layout is None or not self._on:
             return
         x, y = from_window(self._layout, *self._mouse(self._game))
-        if any(_inside(arrow, x, y) for arrow in ARROWS):
+        on_arrow = any(_inside(arrow, x, y) for arrow in ARROWS)
+        if on_arrow:
             self._bars_hidden = True
             self.overlay.hide_bars()
-        elif _inside(STRIP, x, y) and self.flow.recorder.active:
+        if (on_arrow or _inside(STRIP, x, y)) and self.flow.recorder.active:
             self._show(self.flow.leave_grid())
         place = self._item_at(x, y)
         if place != self._under_mouse:
@@ -374,16 +380,22 @@ class Controller(QObject):
     # Copies
 
     def _copied(self, read_text: Callable[[], str]) -> None:
-        now = self._clock()
         try:
             text = read_text()
         except OSError:
             self._note_copy("not recorded: the clipboard was locked")
             self._say("Press Ctrl+C again")
             return
-        if self._last_copy and self._last_copy[0] == text and now - self._last_copy[1] < SAME_COPY:
-            return  # Windows often reports one Ctrl+C several times
-        self._last_copy = text, now
+        # Windows often reports one Ctrl+C several times. The next notice waits until this one is handled.
+        repeated = self._last_copy and self._last_copy[0] == text and self._clock() - self._last_copy[1] < SAME_COPY
+        try:
+            if not repeated:
+                self._use_copy(text)
+        finally:
+            self._last_copy = text, self._clock()
+
+    def _use_copy(self, text: str) -> None:
+        now = self._clock()
         if "Item Class:" not in text:
             self._note_copy("not recorded: the copied text was not an item")
             return
@@ -441,10 +453,11 @@ class Controller(QObject):
         self.health.key_problems[action] = problem
         self.bar.set_key_problem(action, problem)
 
-    def _failed(self, error: Exception) -> None:
+    def failed(self, error: Exception) -> None:
         """The error's own text may contain item names, so only its type and place are logged."""
         steps = (f"{step.filename}:{step.lineno}" for step in traceback.extract_tb(error.__traceback__))
         log.error("%s at %s", type(error).__name__, " > ".join(steps))
+        self.health.problem = f"{self._clock():%H:%M:%S} {type(error).__name__}"
         self._say("Something failed. See Status")
 
 

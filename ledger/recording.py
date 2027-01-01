@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ledger.items import Item, same_item
+from ledger.ocr import ReadError
 from ledger.store import Store, StoredItem, Tab
-from ledger.tabs import SAME_ICON, GridItem, TabReading, icon_difference
+from ledger.tabs import SAME_ICON, GridItem, TabReading, icon_difference, only_light_differs
 
 SIZES = {
     "Rings": (1, 1), "Amulets": (1, 1), "Jewels": (1, 1), "Belts": (2, 1), "Helmets": (2, 2),
@@ -38,11 +39,23 @@ class Recorder:
         self._sold: tuple[SoldSlot, ...] = ()
         self._unconfirmed: tuple[int, str] | None = None
 
+    def refuse_other_light(self, reading: TabReading) -> None:
+        """Highlight Items or a brightness change must not look like a tab full of other items."""
+        old = {(i.col, i.row, i.w, i.h): i.icon for i in self.store.data.items if self._is_here(i, reading.name)}
+        pairs = [(old[key], i.icon) for i in reading.items if (key := (i.col, i.row, i.w, i.h)) in old]
+        other = sum(icon_difference(a, b) > SAME_ICON and only_light_differs(a, b) for a, b in pairs)
+        if other and other >= min(3, len(pairs)):
+            raise ReadError("The items look darker or brighter than before. Clear Highlight Items")
+
+    def _is_here(self, stored: StoredItem, tab_name: str) -> bool:
+        return stored.tab_name == tab_name and stored.state == "present"
+
     def press(self, reading: TabReading, now: datetime) -> Outcome:
         """Compare the picture of a tab with what is known. In a round, everything older than it is red."""
+        self.refuse_other_light(reading)
         data = self.store.data
         tab = self._find_or_create(reading)
-        if data.round and tab.recorded_at != data.round.started_at:
+        if data.round and (tab.recorded_at is None or tab.recorded_at < data.round.started_at):
             tab.recorded_at = data.round.started_at
         self._tab, self._pressed_at, self._unconfirmed, self.active = tab, now, None, True
         gone, nameless = self._compare(tab, reading, now)
@@ -71,6 +84,9 @@ class Recorder:
         self._unconfirmed = None
         self._record(item, stored)
         return self._outcome([])
+
+    def is_on(self, name: str) -> bool:
+        return self.active and self._tab is not None and self._tab.name == name
 
     def pause(self) -> Outcome:
         self.active = False

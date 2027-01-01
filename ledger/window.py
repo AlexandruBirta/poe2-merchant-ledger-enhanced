@@ -73,10 +73,16 @@ def _table(*titles: str, wide: int) -> QTableWidget:
     table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     header = table.horizontalHeader()
-    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     header.setSectionResizeMode(wide, QHeaderView.ResizeMode.Stretch)
     header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     return table
+
+
+def _fit_columns(table: QTableWidget) -> None:
+    """Once after filling. Measuring after every cell takes seconds for a few hundred items."""
+    table.horizontalHeader().setResizeContentsPrecision(100)
+    table.resizeColumnsToContents()
 
 
 def _when(time: datetime | None) -> str:
@@ -144,6 +150,7 @@ class PricePanel(QWidget):
             self.table.item(n, 0).setData(Qt.ItemDataRole.UserRole, line.item_id)
             if line.item_id == chosen:
                 self.table.selectRow(n)
+        _fit_columns(self.table)
         self.table.setSortingEnabled(True)
         self.table.sortItems(0)
         self._filter()
@@ -282,6 +289,13 @@ def status(health: Health) -> list[StatusLine]:
             "Calibration",
             health.calibration_problem is None,
             f"{health.calibration_problem}. See the Calibration page" if health.calibration_problem else "No problem",
+        ),
+        StatusLine(
+            "Last problem",
+            health.problem is None,
+            f"{health.problem}. Press the key again. If it stays, check that the disk is not full, then open the log"
+            if health.problem
+            else "None",
         ),
         StatusLine("Last key", True, health.last_key or "None yet"),
         StatusLine(
@@ -523,7 +537,7 @@ class MainWindow(QMainWindow):
     def _tabs_page(self) -> QWidget:
         self.tabs_table = _table("Tab", "Items", "State", "Last look", wide=2)
         self.tabs_table.itemSelectionChanged.connect(self._choose_tab)
-        self.skip = QPushButton("This tab does not exist", enabled=False)
+        self.skip = QPushButton("This tab does not exist any more", enabled=False)
         self.skip.clicked.connect(self._skip_tab)
         self.new_league = QPushButton("New league ...")
         self.new_league.clicked.connect(self._new_league)
@@ -563,6 +577,7 @@ class MainWindow(QMainWindow):
                 self.tabs_table.setItem(n, column, QTableWidgetItem(text))
             if name == chosen:
                 self.tabs_table.selectRow(n)
+        _fit_columns(self.tabs_table)
         self.tabs_table.blockSignals(False)
         self.panel.refresh()
 
@@ -573,11 +588,15 @@ class MainWindow(QMainWindow):
     def _choose_tab(self) -> None:
         name = self._chosen_tab()
         tab = next((t for t in self.store.data.tabs if t.name == name), None)
-        self.skip.setEnabled(name is not None and (tab is None or (tab.checked_at is None and not tab.skipped)))
+        self.skip.setEnabled(name is not None and not (tab and tab.skipped))
         self.panel.tab_filter.setCurrentText(name or "All tabs")
 
     def _skip_tab(self) -> None:
-        self.controller.flow.skip(self._chosen_tab())
+        name = self._chosen_tab()
+        question = f"Forget {name} and the items in it? Sales that were already found are kept."
+        if any(t.name == name and t.checked_at for t in self.store.data.tabs) and not self._is_sure(name, question):
+            return
+        self.controller.flow.skip(name)
         self.skip.setEnabled(False)
         self._data_changed()
 
@@ -612,6 +631,7 @@ class MainWindow(QMainWindow):
             texts = name, price_words(sale.price), label, sale.reason, _when(sale.first_seen)
             for column, text in enumerate(texts):
                 self.sales_table.setItem(n, column, QTableWidgetItem(text))
+        _fit_columns(self.sales_table)
 
     def _start_again(self) -> None:
         question = "Treat all sales listed at the next check as old? Sales read so far are kept."

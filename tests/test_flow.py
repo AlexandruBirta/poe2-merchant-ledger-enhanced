@@ -167,3 +167,39 @@ def test_round_survives_restart(flow, store):
     again = Store(store.path)
     view = Flow(Recorder(again), again).record("all", tab("Solo 3", ONE), at(9))
     assert states(view) == ["done", "current", "todo"]
+
+
+def test_check_in_another_tab_pauses_the_recording(flow, store):
+    flow.record("current", tab("Solo 2", ONE, TWO), at(0))
+    view = flow.check(tab("Solo 3", ONE), at(1))
+    assert view.red == () and "F8" in view.message and flow.mode == "current"
+    flow.copy(A, (0, 0), True)
+    assert all(i.item is None for i in store.data.items)
+
+
+def test_check_while_paused_shows_no_old_frames(flow):
+    flow.record("current", tab("Solo 2", ONE, TWO), at(0))
+    flow.recorder.pause()
+    assert flow.check(tab("Solo 2", ONE, TWO), at(1)).red == ()
+
+
+def test_record_tab_inside_a_round_repeats_a_finished_tab(flow, store):
+    finish(flow, "Solo 2", 0)
+    view = flow.record("current", tab("Solo 2", ONE), at(5))
+    assert places(view.red) == [(0, 0)] and flow.mode == "all"
+    assert flow.record("current", tab("Solo 2", ONE), at(6)).red  # continues, starts nothing new
+    flow.copy(A, (0, 0), True)
+    view = finish(flow, "Solo 3", 7)
+    assert view.running and "Solo 2" not in view.left and "Guild 1" in view.left
+    assert not finish(flow, "Guild 1", 8).left or flow.mode == "all"
+
+
+def test_removed_tab_is_forgotten(flow, store):
+    finish(flow, "Solo 2", 0)
+    sold = store.data.items[0]
+    flow.record("all", tab("Solo 2", ONE, TWO), at(3))
+    sold.state = "sold"
+    flow.skip("Solo 2")
+    assert [i.state for i in store.data.items] == ["sold"]
+    assert next(t for t in store.data.tabs if t.name == "Solo 2").skipped
+    assert not flow.recorder.active

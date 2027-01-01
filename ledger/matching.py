@@ -8,6 +8,7 @@ from ledger.items import canonical
 from ledger.store import Sale, Store, StoredItem
 
 HOVER, UNKNOWN = "HOVER", "UNKNOWN"
+BOTH = "Equal items in solo and guild tabs"
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ def match_popup(sale: Sale, popup: Popup, items: list[StoredItem], sales: list[S
     if len(groups) == 1:
         group = groups.pop()
         return Result(group, group, None, "Equal items in several tabs of this group", True)
-    return Result(UNKNOWN, None, None, "Equal items in solo and guild tabs", final=True)
+    return Result(UNKNOWN, None, None, BOTH, final=True)
 
 
 def apply(store: Store, results: dict[int, Result]) -> None:
@@ -80,7 +81,8 @@ def finish_check(store: Store, started_at: datetime, reached: bool) -> None:
         if sale.label not in (HOVER, UNKNOWN):
             sale.final = True
     if reached:
-        open_rows = [s for s in store.data.sales if s.label == HOVER]
+        # Also rows whose stats fit several items: which of them was sold stays open.
+        open_rows = [s for s in store.data.sales if s.item_id is None and (s.label != UNKNOWN or s.reason == BOTH)]
         for item in store.data.items:
             if item.state == "gone" and item.gone_at < started_at and not any(_named(s, item) for s in open_rows):
                 item.state = "not_sold"
@@ -93,6 +95,8 @@ def _decide(sale: Sale, open_sales: list[Sale], free: list[StoredItem], used: se
         return Result(UNKNOWN, None, None, "No item of this name was recorded before the sale")
     if sale.baseline:
         return Result(HOVER, None, None, "Sold before the first check, maybe before recording began")
+    if sale.price is None:
+        return Result(HOVER, None, None, "The price in the list could not be read")
     if any(i.item.price is None for i in named):
         return Result(HOVER, None, None, "An item of this name was recorded without a price")
     fitting = [i for i in named if i.item.price == sale.price]
@@ -100,7 +104,7 @@ def _decide(sale: Sale, open_sales: list[Sale], free: list[StoredItem], used: se
         return Result(HOVER, None, None, "Recorded with another price")
     if len({i.tab_id for i in fitting}) > 1:
         return Result(HOVER, None, None, "Items of this name and price are in several tabs")
-    rivals = [s for s in open_sales if not s.baseline and s.price == sale.price and _same_name(s, sale)]
+    rivals = [s for s in open_sales if not s.baseline and s.price in (sale.price, None) and _same_name(s, sale)]
     left = sorted((i for i in fitting if i.id not in used), key=lambda i: (i.state == "present", i.id))
     if len(rivals) > len(fitting) or not left:
         return Result(HOVER, None, None, "More sales than recorded items")

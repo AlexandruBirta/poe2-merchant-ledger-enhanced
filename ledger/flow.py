@@ -45,7 +45,11 @@ class Flow:
 
     def record(self, mode: str, reading: TabReading, now: datetime) -> View:
         """Start a full recording, or continue the running one."""
-        if self.store.data.round:
+        self.recorder.refuse_other_light(reading)
+        if self.mode == "all" and mode == "current":
+            if self._is_done(reading.name):
+                self._tab(reading.name).recorded_at = now  # everything older is red again
+        elif self.store.data.round:
             self.store.data.round.mode = mode
         else:
             self.store.data.round = Round(mode, now)
@@ -55,6 +59,8 @@ class Flow:
     def check(self, reading: TabReading, now: datetime) -> View:
         """Quick check: only new items are red. A running recording is left alone."""
         if self.mode:
+            if not self.recorder.is_on(reading.name):
+                self.leave_grid()
             return replace(self._view, message=f"A recording is running. Press {self._key_of(ACTION[self.mode])}")
         self._strip = reading.strip
         return self._show(self.recorder.press(reading, now))
@@ -79,12 +85,16 @@ class Flow:
         return self._view
 
     def skip(self, name: str) -> None:
-        """This tab number does not exist in the game."""
-        tab = next((t for t in self.store.data.tabs if t.name == name), None)
+        """This tab does not exist, or no longer. Its items cannot sell from there; what was sold is kept."""
+        tab = self._tab(name)
         if tab is None:
             tab = Tab(self.store.next_id(), name, name.split()[0].upper(), None, False, True)
             self.store.data.tabs.append(tab)
         tab.skipped = True
+        if self.recorder.is_on(name):
+            self.leave_grid()
+        kept = [i for i in self.store.data.items if i.tab_id != tab.id or i.state != "present"]
+        self.store.data.items[:] = kept
         if self.mode == "all" and not self._left():
             self.store.data.round = None
         self.store.save()
@@ -115,8 +125,11 @@ class Flow:
         return "current" if tab.selected else "todo"
 
     def _is_done(self, name: str) -> bool:
-        tab = next((t for t in self.store.data.tabs if t.name == name), None)
-        return bool(tab and tab.complete and tab.recorded_at == self.store.data.round.started_at)
+        tab = self._tab(name)
+        return bool(tab and tab.complete and tab.recorded_at and tab.recorded_at >= self.store.data.round.started_at)
+
+    def _tab(self, name: str) -> Tab | None:
+        return next((t for t in self.store.data.tabs if t.name == name), None)
 
     def _left(self) -> tuple[str, ...]:
         """The names tell which tabs exist."""

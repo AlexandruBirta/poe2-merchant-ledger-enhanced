@@ -53,7 +53,7 @@ class Sale:
     id: int
     name: str
     maybe_cut: bool
-    price: Price
+    price: Price | None  # None if it could not be read
     baseline: bool  # was already listed at the first check
     gap_below: bool  # older sales below this one were never read
     first_seen: datetime
@@ -165,8 +165,8 @@ def _from_json(raw: dict) -> Data:
     )
 
 
-def _price(raw: dict) -> Price:
-    return Price(Decimal(raw["amount"]), raw["currency"])
+def _price(raw: dict | None) -> Price | None:
+    return raw and Price(Decimal(raw["amount"]), raw["currency"])
 
 
 def _times(raw: dict, *keys: str) -> dict:

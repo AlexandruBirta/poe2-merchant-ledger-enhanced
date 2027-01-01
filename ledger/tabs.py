@@ -177,6 +177,13 @@ def icon_difference(a: bytes, b: bytes) -> float:
     return float(np.abs(_icon_pixels(a) - _icon_pixels(b)).mean())
 
 
+def only_light_differs(a: bytes, b: bytes) -> bool:
+    """The same picture, but darker or brighter."""
+    first, second = _icon_pixels(a), _icon_pixels(b)
+    scaled = second * (first.mean() / max(second.mean(), 1))
+    return float(np.abs(first - scaled).mean()) <= SAME_ICON
+
+
 def slot_difference(pixels: np.ndarray, col: int, row: int, empty: np.ndarray) -> float:
     x, y, inner = GRID_X + col * PITCH, GRID_Y + row * PITCH, empty[6:64, 6:64]
     best = float("inf")

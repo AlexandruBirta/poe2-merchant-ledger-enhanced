@@ -231,10 +231,47 @@ def test_filtered_page_saves_nothing(intake, store):
     assert result.status == "filtered" and "search" in result.message and store.data.sales == []
 
 
-def test_unreadable_price_is_not_saved(intake, store):
-    rows = (row(3), replace(row(2), price=None), row(1))
-    result = intake.add(HistoryPage(rows, False, True, True, 0.0), at(0))
-    assert result.status == "ambiguous" and row(2).name in result.message and store.data.sales == []
+def test_unreadable_price_is_saved_without_price_and_filled_later(intake, store):
+    shown = page(newest_first(40))
+    unread = replace(shown.rows[4], price=None)
+    result = intake.add(replace(shown, rows=(*shown.rows[:4], unread, *shown.rows[5:])), at(0))
+    assert result.status == "end" and store.data.sales[4].price is None
+    assert Store(store.path).data.sales[4].price is None
+    intake.add(shown, at(1))
+    assert store.data.sales[4].price == shown.rows[4].price and len(store.data.sales) == 11
+
+
+def test_unreadable_price_does_not_block_the_check(intake, store):
+    read_all(intake, newest_first(20))
+    sales = [*newest_first(60, 41), replace(row(150), price=None), *newest_first(39)]
+    for offset in (0, 8, 16, 24, 32):
+        result = intake.add(page(sales, offset), at(5))
+    assert result.status == "reached" and len(store.data.sales) == 60
+
+
+@pytest.mark.parametrize("known,new", [(3, 14), (2, 12), (4, 9), (6, 8), (1, 11)])
+def test_equal_sales_in_a_row_are_never_dropped(intake, store, known, new):
+    """A run of equal sales crosses the last check and the bottom of the page."""
+    old = [row(5)] * known + newest_first(40, 10)
+    read_all(intake, old)
+    sales = newest_first(110, 101)[: max(new - 7, 3)]
+    sales = [*sales, *[row(5)] * (new - len(sales)), *old]
+    for offset in range(0, len(sales) - 11, 4):
+        result = intake.add(page(sales, offset), at(10))
+        if result.status == "reached":
+            break
+    stored = [s.name for s in store.data.sales]
+    shown = [(row(n) if isinstance(n, int) else n).name for n in sales]
+    assert result.status == "reached" and stored == shown[: len(stored)]
+
+
+def test_run_of_equal_sales_is_no_misread_page(intake, store):
+    old = [6, 161, 161, 161, 8, 8, 183, *newest_first(40)]
+    read_all(intake, old)
+    sales = [154, 54, 90, 91, *[161] * 8, *old]
+    for offset in (0, 5, 8):
+        result = intake.add(page(sales, offset), at(5))
+    assert result.status == "reached" and numbers(store)[:20] == sales[:20]
 
 
 def test_one_misread_name_makes_no_duplicates(intake, store):
