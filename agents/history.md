@@ -1,0 +1,46 @@
+# What was done, and what is open
+
+## State
+
+Version 1.0.0, 1 January 2027, first public release. 735 tests. **Not yet used for a full round in the real game.** Readers were built
+and tested with screenshots, so the first reports from real use matter most.
+
+## How it got here
+
+1. **Idea:** tell solo and guild sales apart. Rejected: GGG's API and the trade site (no account access, no data leaving the PC), a
+   database, simulated input, reading item text on hover alone (breaks "one reading per key press").
+2. **Iteration 1:** record with Ctrl+C, read Sales History by OCR, pair by name and price, settle the rest with the hover popup.
+3. **Second review:** tolerance for misread rows, removed tabs, damaged files, new window with a sidebar.
+4. **Final review:** equal offers in one tab, polished window, unused code removed, short README.
+
+Wishes of the owner that shaped it: red until copied, then green; each new recording starts red; success only when all items are green;
+works without setup for 2560x1440; default look that can be changed; everything as simple as possible.
+
+## Bugs worth remembering
+
+| Bug | Lesson |
+|---|---|
+| One misread row stored sales twice and blocked later checks | Compare rows with tolerance, and let doubtful rows wait for the next page |
+| Items of a removed tab were deleted although they had sold | Keep them as candidates until the next full check |
+| Hovering after scrolling settled another sale | Compare the scrollbar before trusting old row places |
+| Of two equal offers the wrong one was marked as sold, later a wrong tab was named | The tab shows which one left |
+| A sold item came back when a lookalike was put in its slot | Check if the place is taken before correcting a pairing |
+| Dark popups looked like empty slots and faked sales | Refuse what is not clearly an item or clearly empty |
+| A copied text with 20,000 digits blocked the app for seconds | Patterns on copied text need a fixed start (`(?<![\d.])`) |
+| One Ctrl+C was read several times | Ignore repeated notices before reading |
+
+## Known limits, left on purpose
+
+- A never recorded item with the same name and price as a recorded one can get a wrong label.
+- Equal items in solo and guild tabs cannot be told apart. The same holds if an item moved between them and sold before a full check.
+- Nine or more equal sales in a row may leave a check unfinished. The app says so.
+- Other sizes than 2560x1440 are scaled and refused if the result is unclear. They are not tested with real pictures.
+- "Set a new starting point" is lost if the app closes before the next check. "Mark as not sold" has no undo.
+- With about 5,000 items a copy takes about half a second to save.
+- No automatic build on GitHub: it is unknown whether its Windows machines have text recognition.
+
+## Open
+
+- [ ] The owner's hand test with `TODO.md`, then fix the readers with the new pictures as tests
+- [ ] Update Pillow to 13.1.0 and Qt to 6.12.2 when they are out
+- [ ] Split `Intake._accept`, the hardest function to follow, without changing what it does
