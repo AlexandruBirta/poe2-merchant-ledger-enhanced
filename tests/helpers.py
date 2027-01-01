@@ -15,6 +15,13 @@ def at(minutes):
     return T0 + timedelta(minutes=minutes)
 
 
+def full_screen(image):
+    """The reference screenshots were cut by hand. This puts one on a whole 2560x1440 screen."""
+    screen = Image.new("RGB", (2560, 1440))
+    screen.paste(image)
+    return screen
+
+
 def icon(shade):
     data = io.BytesIO()
     Image.new("RGB", (32, 32), (shade, shade, 90)).save(data, "PNG")

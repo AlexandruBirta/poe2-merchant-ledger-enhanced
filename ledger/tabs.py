@@ -109,7 +109,7 @@ def check_order(names: list[str]) -> None:
             raise ReadError(NAMES)
 
 
-def _colours(pixels: np.ndarray) -> dict[str, np.ndarray]:
+def border_colours(pixels: np.ndarray) -> dict[str, np.ndarray]:
     red, green, blue = pixels[..., 0], pixels[..., 1], pixels[..., 2]
     return {
         "green": (green > red + 8) & (green > 45) & (blue < 30),
@@ -119,7 +119,7 @@ def _colours(pixels: np.ndarray) -> dict[str, np.ndarray]:
 
 def _tab_runs(pixels: np.ndarray) -> list[tuple[int, int, str]]:
     runs = []
-    for colour, mask in _colours(pixels[[182, 186, 202], STRIP_X:]).items():
+    for colour, mask in border_colours(pixels[[182, 186, 202], STRIP_X:]).items():
         columns = np.flatnonzero(mask.any(axis=0)) + STRIP_X
         if not len(columns):
             continue
@@ -132,7 +132,7 @@ def _tab_runs(pixels: np.ndarray) -> list[tuple[int, int, str]]:
 
 def _fill_brightness(pixels: np.ndarray, x: int, right: int, colour: str) -> float:
     rows = pixels[[182, 186, 202], x:right]
-    return float(np.median(rows[_colours(rows)[colour]].sum(axis=1)))
+    return float(np.median(rows[border_colours(rows)[colour]].sum(axis=1)))
 
 
 def _usual(light: list[float], runs: list[tuple[int, int, str]], colour: str) -> float:
@@ -150,7 +150,7 @@ UNSELECTED = {"green": 131.0, "purple": 113.0}
 def read_grid(window: Image.Image, empty_slot: bytes | None = None) -> tuple[GridItem, ...]:
     pixels = np.asarray(window.crop((0, 0, 880, 1070)), dtype=int)
     _check_border(pixels)
-    empty = _empty_picture(empty_slot)
+    empty = empty_picture(empty_slot)
     used = {(c, r) for c in range(CELLS) for r in range(CELLS) if _is_used(pixels, c, r, empty)}
     light = pixels.sum(axis=2)
     items, seen = [], set()
@@ -161,6 +161,16 @@ def read_grid(window: Image.Image, empty_slot: bytes | None = None) -> tuple[Gri
                 seen |= group
                 items.append(_item(window, group))
     return tuple(items)
+
+
+def has_unclear_borders(window: Image.Image, empty_slot: bytes | None) -> bool:
+    """Is any line between items neither clearly a border nor clearly seen through one item?"""
+    pixels = np.asarray(window.crop((0, 0, 880, 1070)), dtype=int)
+    empty, light = empty_picture(empty_slot), pixels.sum(axis=2)
+    used = {(c, r) for c in range(CELLS) for r in range(CELLS) if _is_used(pixels, c, r, empty)}
+    lines = [(c, r, False) for c, r in used if (c - 1, r) in used]
+    lines += [(c, r, True) for c, r in used if (c, r - 1) in used]
+    return any(0.8 <= line_share(light, *line) < 0.95 for line in lines)
 
 
 def icon_difference(a: bytes, b: bytes) -> float:
@@ -207,7 +217,7 @@ def _check_border(pixels: np.ndarray) -> None:
     }
     shares = []
     for colour in ("green", "purple"):
-        shares.append([float(_colours(side)[colour].any(axis=0).mean()) for side in sides.values()])
+        shares.append([float(border_colours(side)[colour].any(axis=0).mean()) for side in sides.values()])
     best = max(shares, key=min)
     if min(best) >= 0.95:
         return
@@ -217,7 +227,7 @@ def _check_border(pixels: np.ndarray) -> None:
 
 
 @cache
-def _empty_picture(empty_slot: bytes | None) -> np.ndarray:
+def empty_picture(empty_slot: bytes | None) -> np.ndarray:
     source = io.BytesIO(empty_slot) if empty_slot else Path(__file__).parent / "assets" / "empty_slot.png"
     with Image.open(source) as picture:
         return np.asarray(picture.convert("RGB"), dtype=int)
