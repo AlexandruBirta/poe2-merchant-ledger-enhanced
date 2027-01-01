@@ -1,6 +1,6 @@
 """Draws every page of the window with example data, without opening a window.
 
-python agents/draw_window.py [small | empty]     pictures go to check-output/
+python agents/draw_window.py [small | empty | 80 to 150]     pictures go to check-output/
 """
 
 import os
@@ -15,6 +15,7 @@ ROOT = Path(__file__).parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 from helpers import at, icon, item  # noqa: E402
+from PySide6.QtCore import QSize  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 from test_window import FakeUser32  # noqa: E402
 
@@ -22,6 +23,7 @@ from ledger.__main__ import App  # noqa: E402
 from ledger.items import Price  # noqa: E402
 from ledger.layout import Rect  # noqa: E402
 from ledger.main_window import PAGES  # noqa: E402
+from ledger.settings import PRICES_SIZES, Settings  # noqa: E402
 from ledger.store import Data, Sale, Store, StoredItem, Tab  # noqa: E402
 from ledger.theme import apply_dark  # noqa: E402
 
@@ -85,10 +87,13 @@ def main(mode: str) -> None:
         store = Store(Path(folder) / "data.json")
         store.data = Data() if mode == "empty" else example()
         store.save()
+        if mode.isdigit():
+            size = int(mode)
+            Settings(window_size=size, prices_size=min(size, max(PRICES_SIZES))).save(Path(folder) / "settings.json")
         app = App(Path(folder), FakeUser32())
         app.controller.health.game_found = True
         app.window.people.setValue(3)
-        app.window.resize(1360, 980)  # the offscreen monitor is smaller
+        app.window.resize(QSize(1360, 1040) * app.settings.window_size / 100)  # the offscreen monitor is smaller
         app.window.show()
         if mode == "small":
             app.window.resize(app.window.minimumSize())

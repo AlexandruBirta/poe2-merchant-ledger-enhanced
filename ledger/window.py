@@ -36,7 +36,7 @@ from ledger.prices import amounts_words, incomplete_tabs, price_list, price_word
 from ledger.settings import STYLES, Look, Settings
 from ledger.store import Store
 from ledger.tabs import GridItem
-from ledger.theme import ROW, YELLOW
+from ledger.theme import ROW, YELLOW, scaled, style
 
 SETTLED_MS = 300  # a window counts as dragged when it has stopped moving for this long
 PICTURE = Rect(0, 130, 900, 960)  # the part of the game where the merchant grid is
@@ -93,6 +93,10 @@ def make_table(*titles: str, wide: int, name: str) -> QTableWidget:
     header.setSectionResizeMode(wide, QHeaderView.ResizeMode.Stretch)
     header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     return table
+
+
+def set_row_height(table: QTableWidget, size: int) -> None:
+    table.verticalHeader().setDefaultSectionSize(scaled(ROW, size))
 
 
 def fit_columns(table: QTableWidget) -> None:
@@ -191,6 +195,7 @@ class PricePanel(QWidget):
             )
             for column, (text, value) in enumerate(cells):
                 self.table.setItem(n, column, _Cell(text, value))
+            self.table.item(n, 2).setToolTip(line.name)  # long ones are cut off
             self.table.item(n, 0).setData(Qt.ItemDataRole.UserRole, line.item_id)
             if line.item_id == chosen:
                 self.table.selectRow(n)
@@ -232,8 +237,10 @@ class PricePanel(QWidget):
         chosen = self._chosen()
         self.not_sold.setEnabled(chosen is not None and chosen.state == "gone")
         if chosen:
-            seen = [f"As of {when(chosen.gone_at or chosen.last_seen)}"] if self.table.isColumnHidden(5) else []
-            self.stats.setText("\n".join([*seen, *(chosen.item.stats or ["This item has no stats"])]))
+            row = self.table.selectionModel().selectedRows()[0].row()
+            hidden = (("", 1), ("As of ", 5))  # columns without room beside the game
+            more = [word + self.table.item(row, n).text() for word, n in hidden if self.table.isColumnHidden(n)]
+            self.stats.setText("\n".join([*more, *(chosen.item.stats or ["This item has no stats"])]))
         else:
             self.stats.setText("Choose an item to see its stats")
 
@@ -255,6 +262,7 @@ class PricesWindow(QWidget):
         flags = Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus
         super().__init__(None, flags)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)  # the window is never the active one
         self.setObjectName("prices")
         self.setWindowTitle(f"Recorded prices - {APP_NAME}")
         self.setMinimumSize(420, 260)
@@ -277,6 +285,13 @@ class PricesWindow(QWidget):
             self.setGeometry(self.geometry().adjusted(0, frame, 0, 0))
         self.raise_()
         self._known = self.rect_on_screen()
+
+    def set_size(self, size: int) -> None:
+        """Only the text and controls. The place stays, so nothing more of the game is covered. Names come first."""
+        self.setStyleSheet(style(size))
+        set_row_height(self.panel.table, size)
+        self.panel.table.setColumnHidden(1, size > 100)
+        self.refresh()
 
     def close_list(self) -> None:
         self.is_open = False

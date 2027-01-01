@@ -1,5 +1,6 @@
 """One dark look for the bar and all windows."""
 
+import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -15,7 +16,7 @@ RED, GREEN, YELLOW = "#E03131", "#40C057", "#F2C037"
 ASSETS = (Path(__file__).parent / "assets").as_posix()
 
 STYLE = f"""
-QWidget {{ color: {TEXT}; }}
+QWidget {{ color: {TEXT}; font-size: {TEXT_SIZE}px; }}
 QMainWindow, QDialog, QMessageBox, QWidget#page, QWidget#prices {{ background: {PANEL}; }}
 QWidget#sidebar {{ background: #101216; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
@@ -69,6 +70,15 @@ QMenu {{ background: {SURFACE}; border: 1px solid {RAISED}; }}
 QMenu::item {{ padding: 8px 28px; }}
 QMenu::item:selected {{ background: {RAISED}; }}
 """
+
+
+def style(size: int) -> str:
+    """The style sheet with all text and controls at this size in percent. Thin lines stay thin."""
+    return re.sub(r"\b(\d+)px", lambda m: f"{scaled(int(m[1]), size)}px" if int(m[1]) > 2 else m[0], STYLE)
+
+
+def scaled(pixels: int, size: int) -> int:
+    return round(pixels * size / 100)
 
 
 def apply_dark(app: QApplication) -> None:

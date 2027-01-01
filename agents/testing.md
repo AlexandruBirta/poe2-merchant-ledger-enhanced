@@ -25,7 +25,7 @@ Python 3.14 is recommended for users, 3.12 must keep working. Test both before a
 
 ## Looking at the window
 
-`python agents/draw_window.py` draws every page with example data to `check-output/window-*.png`, without opening a window. Add `small`
+`python agents/draw_window.py` draws every page with example data to `check-output/window-*.png`, without opening a window. Add a size from 80 to 150, or `small`
 for the smallest size or `empty` for a new user. Look at the pictures after every change of the interface. For display scaling, set
 `QT_SCALE_FACTOR=1.5` first. `docs/images/window.png` is the Home page drawn this way.
 

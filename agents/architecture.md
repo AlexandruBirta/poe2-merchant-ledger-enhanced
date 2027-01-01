@@ -76,4 +76,8 @@ Times have a time zone. Amounts are `Decimal`. Loading checks version, tab names
 - **Game text is shown as plain text** (`Qt.TextFormat.PlainText`), never as HTML.
 - **Settings:** the same `Settings` object is shared by all parts, so change it in place.
 - Colours and sizes belong in `theme.py`. Text is 17 px (`TEXT_SIZE`), because 13 px was too small for the owner at 2560x1440 without
-  Windows scaling. After a change, draw all pages, also `small`. `COLOURS` in `overlay.py` is shared by the overlay and the Sales page.
+  Windows scaling. After a change, draw all pages, also `small`, `80` and `150`.
+- **Sizes:** `theme.style(size)` scales every `px` above 2 in the style sheet. Each window sets its own sheet, never the whole app.
+  Sizes that are set in code are scaled in `MainWindow._use_sizes` and `PricesWindow.set_size`. The price list stops at 125 %, because its
+  place beside the game cannot grow.
+- **Keys:** choosing a used key swaps the two (`Settings.set_key`). Two actions never share one. `COLOURS` in `overlay.py` is shared by the overlay and the Sales page.

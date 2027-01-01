@@ -3,7 +3,7 @@ import json
 import pytest
 
 from ledger.layout import Rect
-from ledger.settings import KeyInUse, Look, Settings, load, monitor_key
+from ledger.settings import DEFAULT_KEYS, SIZES, Look, Settings, load, monitor_key
 
 MAIN, LEFT, RIGHT = Rect(0, 0, 2560, 1440), Rect(-1440, 0, 1440, 2560), Rect(2560, 0, 2560, 1440)
 SETUP = [(MAIN, 1.0), (LEFT, 1.0), (RIGHT, 1.0)]
@@ -65,10 +65,43 @@ def test_same_monitors_keep_places():
     assert not s.use_monitors(monitor_key(SETUP[::-1], MAIN)) and s.prices_place == RIGHT
 
 
-def test_same_key_twice_is_refused():
+def test_key_of_another_action_is_swapped():
     s = Settings()
-    with pytest.raises(KeyInUse):
-        s.set_key("check", "F8")
+    s.set_key("check", "f8")
+    assert (s.keys["check"], s.keys["record_tab"]) == ("f8", "F7")
+    assert len({k.upper() for k in s.keys.values()}) == len(DEFAULT_KEYS)
+
+
+def test_same_key_again_changes_nothing():
+    s = Settings()
+    s.set_key("check", "F7")
+    assert s.keys == DEFAULT_KEYS
+
+
+def test_reset_keys():
+    s = Settings()
+    s.set_key("check", "F8")
+    s.set_key("prices", "Ctrl+P")
+    s.reset_keys()
+    assert s.keys == DEFAULT_KEYS and s.keys is not DEFAULT_KEYS
+
+
+@pytest.mark.parametrize("raw,size", [(125, 125), (101, 100), (0, 100), (1000, 100), ("125", 100), (None, 100)])
+def test_sizes_are_read_or_get_their_default(tmp_path, raw, size):
+    assert 100 in SIZES and min(SIZES) < 100 < max(SIZES)
+    (tmp_path / "settings.json").write_text(json.dumps({"window_size": raw, "prices_size": raw}), "utf-8")
+    s = load(tmp_path / "settings.json")
+    assert (s.window_size, s.prices_size) == (size, size)
+
+
+def test_price_list_has_no_room_for_the_largest_size(tmp_path):
+    (tmp_path / "settings.json").write_text(json.dumps({"window_size": 150, "prices_size": 150}), "utf-8")
+    s = load(tmp_path / "settings.json")
+    assert (s.window_size, s.prices_size) == (150, 100)
+
+
+def test_bad_key_is_refused():
+    s = Settings()
     with pytest.raises(ValueError):
         s.set_key("check", "K")
     s.set_key("check", "F4")

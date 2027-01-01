@@ -128,3 +128,12 @@ Left as they are:
   longer labelled as guild: it stays, because money may have been paid twice. Nothing is corrected automatically.
 - The file in the old format is kept once as `data-version-1.json`. Cost: one more file in the data folder.
 - The reminder counts from when the last complete check began at the top of the list, not from its last key press.
+
+## 1.2.0: keys and sizes
+
+- Six fixed sizes instead of a free number: every one is tested for cut-off text. Cost: no size in between.
+- Window, price list and bar have separate sizes, because the last two stand over the game and have little room.
+- Above 100 % the price list hides the slot column, so that item names stay whole. The slot is shown for the chosen item.
+- A key that is in use is swapped instead of refused. No key can be switched off: reading needs a key press, and without the key for
+  Hide the bar could not be brought back.
+- The mouse wheel never changes a setting, because scrolling the page did that by accident.

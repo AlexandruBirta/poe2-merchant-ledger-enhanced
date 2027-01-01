@@ -40,7 +40,13 @@ merchant. The app only looks, it never clicks or types.
 - [ ] Set the reminder to 1 hour in **Settings**. An hour after a check, Alt+Tab out and back: the bar reminds you once.
 - [ ] Turn on **Start together with Windows** and sign in again. Only the icon appears.
 
-### 7. Around it
+### 7. Keys and sizes (new in 1.2.0)
+- [ ] **Settings**: give **Check** the key F8. **Record tab** gets F7. Both work in the game, and the bar shows them. Then **Reset keys**.
+- [ ] Press **Ctrl +** and **Ctrl -** in the window. Text, menu and tables grow and shrink, nothing is cut off.
+- [ ] Set the price list to 125 % and press **F11** in the game. It covers no more of the game than before.
+- [ ] Quit and start again. Keys and sizes are still the same.
+
+### 8. Around it
 - [ ] **F3** hides everything and brings it back.
 - [ ] Alt+Tab to another program: nothing stays on top of it. Back in the game it returns.
 - [ ] In **Settings**, change a colour. The example and the next recording use it.

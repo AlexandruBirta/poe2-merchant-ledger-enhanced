@@ -5,8 +5,18 @@ from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIcon, QKeySequence, QPainter, QPixmap
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QFont,
+    QGuiApplication,
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -40,7 +50,8 @@ from ledger.matching import HOVER
 from ledger.overlay import COLOURS
 from ledger.payout import open_payout, past_payouts, pay, report, split_words, undo
 from ledger.prices import amounts_words, currency_word, incomplete_tabs, price_words
-from ledger.theme import GREEN, MUTED, RED_TEXT, TEXT, YELLOW
+from ledger.settings import PRICES_SIZES, SIZES
+from ledger.theme import GREEN, MUTED, RED_TEXT, TEXT, YELLOW, scaled, style
 from ledger.tray import app_icon
 from ledger.window import (
     CornerPicker,
@@ -50,6 +61,7 @@ from ledger.window import (
     PricePanel,
     fit_columns,
     make_table,
+    set_row_height,
     status,
     when,
 )
@@ -118,13 +130,11 @@ class MainWindow(QMainWindow):
         self._rebind, self._folder = rebind, folder
         self._filling = False
         self.setWindowTitle(APP_NAME)
-        room = self.screen().availableSize() * 0.94  # with room for the title bar
-        self.setMinimumSize(1080, min(660, room.height()))
-        self.resize(QSize(1360, 980).boundedTo(room))
         self.pages, self.nav = QStackedWidget(), QButtonGroup(self)
         pages = self._home_page, self._items_page, self._sales_page, self._payout_page
         for page in (*pages, self._settings_page, self._help_page):
             self.pages.addWidget(page())
+        self.side = self._sidebar()
         self.notice = label(NOTICE, "hint")
         right = QVBoxLayout()
         right.setContentsMargins(28, 24, 28, 14)
@@ -135,29 +145,32 @@ class MainWindow(QMainWindow):
         whole = QHBoxLayout(page)
         whole.setContentsMargins(0, 0, 0, 0)
         whole.setSpacing(0)
-        whole.addWidget(self._sidebar())
+        whole.addWidget(self.side)
         whole.addLayout(right, 1)
         self.setCentralWidget(page)
         page.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         page.setFocus()  # otherwise the first button is framed
         self.open_page("Home")
+        for keys, steps in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1), ("Ctrl+0", 0)):
+            QShortcut(QKeySequence(keys), self, lambda steps=steps: self._step_size(steps))
+        self._show_settings()
+        self._use_sizes()
+        self.resize((QSize(1360, 1040) * self.settings.window_size / 100).boundedTo(self._room()))
         self._clock = QTimer(self, interval=1000)
         self._clock.timeout.connect(self._show_status)
         controller.data_changed.connect(self._data_changed)
 
     def _sidebar(self) -> QWidget:
         bar = QWidget(objectName="sidebar")
-        bar.setFixedWidth(232)
         column = QVBoxLayout(bar)
         column.setContentsMargins(12, 20, 12, 16)
         column.setSpacing(4)
-        name, logo = label("Merchant Ledger", "heading"), QLabel()
+        name, self.logo = label("Merchant Ledger", "heading"), QLabel()
         name.setWordWrap(False)
-        logo.setPixmap(app_icon().pixmap(28, 28))
-        column.addLayout(row(logo, name))
+        column.addLayout(row(self.logo, name))
         column.addSpacing(12)
         for number, (name, sign) in enumerate(PAGES.items()):
-            button = QPushButton(nav_symbol(sign, TEXT), name, checkable=True, iconSize=QSize(28, 20))
+            button = QPushButton(nav_symbol(sign, TEXT), name, checkable=True)
             button.setProperty("kind", "nav")
             button.setProperty("alert", False)
             button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -170,6 +183,28 @@ class MainWindow(QMainWindow):
         column.addWidget(self.game_state)
         column.addWidget(self.version)
         return bar
+
+    def _room(self) -> QSize:
+        return self.screen().availableSize() * 0.94  # with room for the title bar
+
+    def _use_sizes(self) -> None:
+        """The style sheet knows nothing about the sizes that are set here."""
+        size, room = self.settings.window_size, self._room()
+        self.setStyleSheet(style(size))
+        self.side.setFixedWidth(scaled(232, size))
+        self.logo.setPixmap(app_icon().pixmap(scaled(28, size), scaled(28, size)))
+        for button in self.nav.buttons():
+            button.setIconSize(QSize(scaled(28, size), scaled(20, size)))
+        for table in self.findChildren(QTableWidget):
+            set_row_height(table, size)
+        width, height = scaled(1080, max(size, 100)), scaled(660, max(size, 100))
+        self.setMinimumSize(min(width, max(room.width(), 1080)), min(height, room.height()))
+        self.controller.prices.set_size(self.settings.prices_size)
+
+    def _step_size(self, steps: int) -> None:
+        """One step larger or smaller, or back to normal."""
+        place = SIZES.index(self.settings.window_size) + steps if steps else SIZES.index(100)
+        self.window_size.setCurrentIndex(max(0, min(place, len(SIZES) - 1)))
 
     def open_page(self, name: str) -> None:
         number = list(PAGES).index(name)
@@ -481,23 +516,42 @@ class MainWindow(QMainWindow):
         self.with_windows.clicked.connect(autostart.set_on)
         self.preview = Preview(s)
         self.key_fields, self.key_message = {}, label()
-        self.key_message.setStyleSheet(f"color: {RED_TEXT}")
+        self.key_message.hide()
+        self.key_problems = {action: label() for action in BUTTONS}
+        self.window_size, self.prices_size = QComboBox(), QComboBox()
+        boxes = (
+            (self.window_size, "Size of this window", SIZES),
+            (self.prices_size, "Size of the price list", PRICES_SIZES),
+        )
+        for box, name, sizes in boxes:
+            box.setAccessibleName(name)
+            for size in sizes:
+                box.addItem(f"{size} %" + (" (normal)" if size == 100 else ""), size)
+            box.currentIndexChanged.connect(self._sizes_edited)
         looks, keys, more = QHBoxLayout(), QFormLayout(), QFormLayout()
         looks.setSpacing(24)
         for fields in self.look_fields.values():
             looks.addWidget(fields)
             fields.changed.connect(self._settings_edited)
-        for action, (name, _) in BUTTONS.items():
+        for action, (name, explanation) in BUTTONS.items():
             field = QKeySequenceEdit(QKeySequence(s.keys[action]), maximumSequenceLength=1)
             field.editingFinished.connect(lambda action=action: self._key_edited(action))
+            field.setToolTip(explanation)
             self.key_fields[action] = field
+            self.key_problems[action].setStyleSheet(f"color: {RED_TEXT}")
+            self.key_problems[action].hide()
+            both = QVBoxLayout()
+            both.addWidget(field)
+            both.addWidget(self.key_problems[action])
             for line in field.findChildren(QLineEdit):
                 line.setAccessibleName(f"Key for {name}")
-            keys.addRow(name, field)
-        more.addRow("", self.grid_lines)
-        more.addRow("Labels in Sales History stay for", self.label_seconds)
+            keys.addRow(name, both)
+        more.addRow("Size of this window", self.window_size)
+        more.addRow("Size of the price list", self.prices_size)
         more.addRow("Size of the bar", self.bar_scale)
+        more.addRow("Labels in Sales History stay for", self.label_seconds)
         more.addRow("Remind me to check sales after", self.remind_hours)
+        more.addRow("", self.grid_lines)
         more.addRow("", self.with_windows)
         self.grid_lines.toggled.connect(self._settings_edited)
         self.label_seconds.valueChanged.connect(self._settings_edited)
@@ -507,18 +561,30 @@ class MainWindow(QMainWindow):
         self.reset_look.clicked.connect(self._reset_look)
         self.reset_places = QPushButton("Reset window places")
         self.reset_places.clicked.connect(self._reset_places)
+        self.reset_keys = QPushButton("Reset keys")
+        self.reset_keys.clicked.connect(self._reset_keys)
         hint = label("Click a field and press the new key. The keys work only while the game is in front.", "hint")
+        zoom = label("Ctrl +, Ctrl - and Ctrl 0 change this window too.", "hint")
         inner = QWidget()
         grid = QGridLayout(inner)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(12)
-        grid.addWidget(card(hint, keys, self.key_message, title="Keys"), 0, 0)
-        grid.addWidget(card(more, row(self.reset_places), title="Bar, labels and start"), 0, 1)
+        grid.addWidget(card(hint, keys, self.key_message, row(self.reset_keys), title="Keys"), 0, 0)
+        grid.addWidget(card(more, zoom, row(self.reset_places), title="Sizes, labels and start"), 0, 1)
         example = row(self.preview)
         example.addWidget(self.reset_look)
         grid.addWidget(card(example, looks, title="Look of items"), 1, 0, 1, 2)
         grid.setRowStretch(2, 1)
+        for field in (*inner.findChildren(QSpinBox), *inner.findChildren(QComboBox)):
+            field.installEventFilter(self)
         return _page("Settings", _scrolling(inner), stretch={1: 1})
+
+    def eventFilter(self, _field, event) -> bool:  # noqa: N802 (Qt name)
+        """The mouse wheel scrolls the page and never changes the setting under the mouse."""
+        wheel = event.type() == QEvent.Type.Wheel
+        if wheel:
+            event.ignore()
+        return wheel
 
     def _show_settings(self) -> None:
         s, self._filling = self.settings, True
@@ -528,9 +594,10 @@ class MainWindow(QMainWindow):
         self.label_seconds.setValue(s.label_seconds)
         self.bar_scale.setValue(s.bar_scale)
         self.remind_hours.setValue(s.remind_hours)
+        self.window_size.setCurrentIndex(SIZES.index(s.window_size))
+        self.prices_size.setCurrentIndex(PRICES_SIZES.index(s.prices_size))
         self.with_windows.setChecked(autostart.is_on())
-        for action, field in self.key_fields.items():
-            field.setKeySequence(QKeySequence(s.keys[action]))
+        self._show_keys()
         self._filling = False
         self.preview.update()
 
@@ -545,6 +612,15 @@ class MainWindow(QMainWindow):
             self.controller.bar.set_scale(self.bar_scale.value())
         self._settings_changed()
 
+    def _sizes_edited(self) -> None:
+        if self._filling:
+            return
+        s = self.settings
+        s.window_size, s.prices_size = self.window_size.currentData(), self.prices_size.currentData()
+        self._use_sizes()
+        self._show_data()  # the columns need other widths now
+        self._settings_changed()
+
     def _settings_changed(self) -> None:
         self.preview.update()
         self.controller.overlay.update()
@@ -553,9 +629,39 @@ class MainWindow(QMainWindow):
     def _key_edited(self, action: str) -> None:
         field = self.key_fields[action]
         keys = field.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
-        if keys != self.settings.keys[action]:
-            self.key_message.setText(self.change_key(action, keys))
+        before = dict(self.settings.keys)
+        if keys != before[action]:
+            problem = self.change_key(action, keys)
+            swapped = next((a for a, old in before.items() if a != action and self.settings.keys[a] != old), None)
+            if swapped:
+                name = BUTTONS[swapped][0]
+                self._say_about_keys(f"Swapped: {name} is now {self.settings.keys[swapped]}", YELLOW)
+            else:
+                self._say_about_keys(problem, RED_TEXT)
+            self._show_keys()
+
+    def _say_about_keys(self, text: str, colour: str) -> None:
+        self.key_message.setText(text)
+        self.key_message.setStyleSheet(f"color: {colour}")
+        self.key_message.setVisible(bool(text))
+
+    def _show_keys(self) -> None:
+        for action, field in self.key_fields.items():
             field.setKeySequence(QKeySequence(self.settings.keys[action]))
+
+    def _reset_keys(self) -> None:
+        self.settings.reset_keys()
+        self._use_keys()
+        self._say_about_keys("", RED_TEXT)
+        self._show_keys()
+
+    def _use_keys(self) -> None:
+        for action, keys in self.settings.keys.items():
+            self.controller.set_key_problem(action, "")
+            self._rebind(action, keys)
+        self._show_status()
+        self._settings_changed()
+        self._show_home()
 
     def change_key(self, action: str, keys: str) -> str:
         """Use another key. Returns what is wrong, or an empty text."""
@@ -563,10 +669,7 @@ class MainWindow(QMainWindow):
             self.settings.set_key(action, keys)
         except ValueError as error:
             return f"{error}. Use F1 to F24, or Ctrl, Alt or Shift with a letter or digit"
-        self._rebind(action, keys)
-        self.controller.set_key_problem(action, "")
-        self._settings_changed()
-        self._show_home()
+        self._use_keys()
         return ""
 
     def _reset_look(self) -> None:
@@ -616,6 +719,9 @@ class MainWindow(QMainWindow):
             mark.setStyleSheet(f"color: {GREEN if line.ok else RED_TEXT}")
             name.setText(line.name)
             text.setText(line.text)
+        for action, part in self.key_problems.items():
+            part.setText(health.key_problems.get(action, ""))
+            part.setVisible(bool(part.text()))
         found = health.game_found
         self.game_state.setText("\u25cf Game found" if found else "\u25cb Waiting for the game")
         self.game_state.setStyleSheet(f"color: {GREEN if found else MUTED}")

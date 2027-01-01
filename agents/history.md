@@ -2,9 +2,9 @@
 
 ## State
 
-Version 1.1.0, 1 January 2027. 811 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
+Version 1.2.0, 1 January 2027. 851 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
 and the saved data was checked: no gaps, overlaps or wrong sizes. The first new sale got the right label by name
-and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new sale, and everything new in 1.1.0.
+and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new sale, and everything new in 1.1.0 and 1.2.0.
 
 ## How it got here
 
@@ -15,6 +15,7 @@ and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new s
 4. **Final review:** equal offers in one tab, polished window, unused code removed, short README.
 5. **First real use (1.0.1, 1.0.2):** large weapons and staves, the first F10 after changing the tab, the game's tab list.
 6. **Daily use (1.1.0):** new price with one copy, payout page, reminder, days listed, sales as a table, start with Windows, larger text.
+7. **Comfort (1.2.0):** sizes for window and price list, keys that swap, reset keys, problems shown beside the key.
 
 Wishes of the owner that shaped it: red until copied, then green; each new recording starts red; success only when all items are green;
 works without setup for 2560x1440; default look that can be changed; everything as simple as possible.
@@ -56,6 +57,6 @@ works without setup for 2560x1440; default look that can be changed; everything 
 ## Open
 
 - [ ] A `HOVER` row in the real game (`TODO.md`, part 5) and the rest of the hand test, then fix the readers with the new pictures as tests
-- [ ] Try 1.1.0 in the real game (`TODO.md`, part 6)
+- [ ] Try 1.1.0 and 1.2.0 in the real game (`TODO.md`, parts 6 and 7)
 - [ ] Update Pillow to 13.1.0 and Qt to 6.12.2 when they are out
 - [ ] Split `Intake._accept`, the hardest function to follow, without changing what it does

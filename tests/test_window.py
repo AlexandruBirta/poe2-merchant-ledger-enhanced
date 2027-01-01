@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 from helpers import at, full_screen, item
 from PIL import Image
-from PySide6.QtCore import QEvent, QLockFile, QPointF, QSize, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QScreen
+from PySide6.QtCore import QEvent, QLockFile, QPoint, QPointF, QSize, Qt
+from PySide6.QtGui import QColor, QKeySequence, QMouseEvent, QPixmap, QScreen, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QTableWidget,
 )
 from test_overlay import contrast
@@ -30,10 +31,11 @@ from ledger.__main__ import App, main, set_up_log
 from ledger.app import Health
 from ledger.items import Price
 from ledger.layout import PRICES_AREA, Rect
+from ledger.main_window import PAGES
 from ledger.overlay import COLOURS
-from ledger.settings import GREEN, RED, load
+from ledger.settings import DEFAULT_KEYS, GREEN, PRICES_SIZES, RED, SIZES, load
 from ledger.store import Sale, Store, StoredItem, StoreError, Tab
-from ledger.theme import CARD, MUTED, PANEL, STYLE, SURFACE, TEXT
+from ledger.theme import ASSETS, CARD, MUTED, PANEL, STYLE, SURFACE, TEXT, TEXT_SIZE, style
 from ledger.window import CornerPicker, PricesWindow, status
 
 
@@ -254,7 +256,7 @@ def test_key_is_changed(program, tmp_path):
     assert load(tmp_path / "settings.json").keys["check"] == "F4"
 
 
-@pytest.mark.parametrize("keys", ["F8", "Ctrl+C", "A"])
+@pytest.mark.parametrize("keys", ["Ctrl+C", "A", ""])
 def test_bad_key_is_refused(program, keys):
     p = program()
     assert p.window.change_key("check", keys) != ""
@@ -912,3 +914,214 @@ def test_undo_question_promises_no_amount(program, monkeypatch):
     p.window.pay.click()
     p.window.undo_pay.click()
     assert "guild sales" in asked[1] and "count as not paid out" in asked[1]
+
+
+# Comfortable keys
+
+
+def press(window, action, keys):
+    """As if the key was typed into its field."""
+    window.key_fields[action].setKeySequence(QKeySequence(keys))
+    window.key_fields[action].editingFinished.emit()
+
+
+def test_key_in_use_is_swapped(program, tmp_path):
+    p = program()
+    p.controller.front_changed.emit(True)
+    press(p.window, "check", "F8")
+    assert "Record tab is now F7" in p.window.key_message.text()
+    shown = {action: field.keySequence().toString() for action, field in p.window.key_fields.items()}
+    assert shown == p.settings.keys == load(tmp_path / "settings.json").keys
+    assert (shown["check"], shown["record_tab"]) == ("F8", "F7")
+    registered = {action: p.hotkeys._user32.keys[number] for action, number in p.hotkeys.numbers.items()}
+    assert (registered["check"], registered["record_tab"]) == (0x77, 0x76)
+    assert "F8" in p.controller.bar.buttons["check"].toolTip()
+
+
+def test_message_about_a_key_goes_away(program):
+    window = program().window
+    press(window, "check", "A")
+    assert "cannot be used" in window.key_message.text()
+    press(window, "check", "F4")
+    assert window.key_message.text() == "" and window.key_message.isHidden()
+
+
+def test_keys_are_reset(program, tmp_path):
+    p = program()
+    p.controller.front_changed.emit(True)
+    press(p.window, "check", "Ctrl+K")
+    press(p.window, "prices", "F2")
+    p.window.reset_keys.click()
+    assert p.settings.keys == DEFAULT_KEYS == load(tmp_path / "settings.json").keys
+    assert p.window.key_fields["check"].keySequence().toString() == "F7"
+    assert sorted(p.hotkeys._user32.keys.values()) == [0x72, 0x76, 0x77, 0x79, 0x7A]
+
+
+def test_problem_is_shown_beside_its_key(program):
+    p = program()
+    p.window.show()
+    p.window.open_page("Settings")
+    p.controller.set_key_problem("prices", "F11 is used by another program")
+    p.window.refresh()
+    assert p.window.key_problems["prices"].text() == "F11 is used by another program"
+    assert p.window.key_problems["prices"].isVisible() and not p.window.key_problems["check"].isVisible()
+    press(p.window, "prices", "F2")
+    assert not p.window.key_problems["prices"].isVisible()
+
+
+def test_every_key_field_explains_itself(program):
+    window = program().window
+    assert all(field.toolTip() for field in window.key_fields.values())
+
+
+# Sizes
+
+
+def test_style_grows_with_the_size():
+    def sizes(text):
+        return [int(n) for n in re.findall(r"font-size: (\d+)px", text)]
+
+    assert style(100) == STYLE
+    assert sizes(style(150)) == [round(n * 1.5) for n in sizes(STYLE)]
+    assert "border: 1px" in style(150) and len(re.findall("url", style(150))) == len(re.findall("url", STYLE))
+
+
+def text_size(widget):
+    widget.ensurePolished()
+    return widget.fontInfo().pixelSize()
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_window_size_is_used_at_once_and_after_a_restart(program, tmp_path, size):
+    window = program().window
+    window.show()
+    window.window_size.setCurrentIndex(window.window_size.findData(size))
+    QApplication.processEvents()
+    wanted = round(TEXT_SIZE * size / 100)
+    assert load(tmp_path / "settings.json").window_size == size
+    again = program().window
+    again.show()
+    for shown in (window, again):
+        assert text_size(shown.summary) == text_size(shown.sales_table) == text_size(shown.nav.button(0)) == wanted
+        rows_ = shown.sales_table.verticalHeader().defaultSectionSize()
+        assert rows_ >= shown.sales_table.fontMetrics().height() + 6
+        assert shown.sales_table.rowHeight(0) == rows_
+    assert again.window_size.currentData() == size
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_nothing_is_cut_off_at_any_size(program, size, monkeypatch):
+    monkeypatch.setattr(QScreen, "availableSize", lambda _: QSize(2560, 1392))
+    p = program()
+    window = p.window
+    window.show()
+    window.window_size.setCurrentIndex(window.window_size.findData(size))
+    window.resize(window.minimumSize())
+    for name in PAGES:
+        window.open_page(name)
+        QApplication.processEvents()
+        page = window.pages.currentWidget()
+        areas = [page] if isinstance(page, QScrollArea) else page.findChildren(QScrollArea)
+        assert all(area.horizontalScrollBar().maximum() == 0 for area in areas), name
+        buttons = [b for b in page.findChildren(QPushButton) if b.isVisible()]
+        assert all(b.width() >= b.minimumSizeHint().width() for b in buttons), name
+    assert window.width() == window.minimumWidth()  # nothing pushed it wider
+    names = [b for b in window.nav.buttons()] + [window.version, window.game_state]
+    assert all(part.width() >= part.minimumSizeHint().width() for part in names)
+
+
+def test_window_size_with_the_keyboard(program):
+    window = program().window
+    window.show()
+    window.activateWindow()
+    QApplication.processEvents()
+    for keys, steps in ((QKeySequence.StandardKey.ZoomIn, 9), (QKeySequence.StandardKey.ZoomOut, 9)):
+        for _ in range(steps):
+            QTest.keySequence(window, QKeySequence(keys))
+        assert window.settings.window_size == (max(SIZES) if keys == QKeySequence.StandardKey.ZoomIn else min(SIZES))
+    QTest.keySequence(window, QKeySequence("Ctrl+0"))
+    assert window.settings.window_size == 100 == window.window_size.currentData()
+    QTest.keySequence(window, QKeySequence("Ctrl+="))  # the plus key without Shift
+    assert window.settings.window_size == 110
+
+
+def test_price_list_has_its_own_size(program, tmp_path):
+    p = program()
+    p.prices.open_at(PRICES_AREA)
+    table = p.prices.panel.table
+    p.window.prices_size.setCurrentIndex(p.window.prices_size.findData(125))
+    QApplication.processEvents()
+    assert text_size(table) == round(TEXT_SIZE * 1.25) and text_size(p.window.summary) == TEXT_SIZE
+    assert load(tmp_path / "settings.json").prices_size == 125
+    p.window.window_size.setCurrentIndex(p.window.window_size.findData(80))
+    QApplication.processEvents()
+    assert text_size(table) == round(TEXT_SIZE * 1.25)
+    assert p.prices.rect_on_screen().w == PRICES_AREA.w  # it covers no more of the game
+    assert table.item(0, 2).toolTip() == table.item(0, 2).text()  # a long name may be cut off now
+
+
+def test_bar_keeps_its_size(program):
+    p = program()
+    before = text_size(p.bar.buttons["check"])
+    p.window.window_size.setCurrentIndex(p.window.window_size.findData(150))
+    assert text_size(p.bar.buttons["check"]) == before
+
+
+def test_mouse_wheel_changes_no_setting(program):
+    """Scrolling the page must not change what happens to be under the mouse."""
+    p = program()
+    window = p.window
+    window.show()
+    window.open_page("Settings")
+    page = window.pages.currentWidget()
+    fields = [*page.findChildren(QSpinBox), *page.findChildren(QComboBox)]
+    before = replace(p.settings)
+    assert len(fields) >= 9
+    for field in fields:
+        field.setFocus()
+        spot = QPointF(5, 5)
+        QApplication.sendEvent(field, QWheelEvent(
+            spot, field.mapToGlobal(spot), QPoint(), QPoint(0, -120), Qt.NoButton, Qt.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase, False))  # fmt: skip
+    assert p.settings == before
+
+
+@pytest.mark.parametrize("size", PRICES_SIZES)
+def test_price_list_shows_names_at_every_size(program, size):
+    """Its default place between the panels of the game cannot grow."""
+    p = program()
+    p.store.data.items[0].item = replace(p.store.data.items[0].item, name="Ventor's Gamble Gold Ring")
+    p.settings.prices_size = size
+    p.prices.set_size(size)
+    p.prices.open_at(PRICES_AREA)
+    QApplication.processEvents()
+    panel = p.prices.panel
+    assert panel.table.columnWidth(2) >= panel.table.sizeHintForColumn(2)
+    assert panel.table.horizontalScrollBar().maximum() == 0
+    for part in (panel.tab_filter, panel.status_filter, panel.not_sold):
+        assert part.width() >= part.minimumSizeHint().width() and part.geometry().right() < panel.width()
+    panel.table.selectRow(0)
+    hidden = panel.table.isColumnHidden(1)
+    assert hidden == (size > 100) and ("row 1, column 1" in panel.stats.text()) == hidden
+
+
+def test_small_pictures_are_sharp_at_every_size():
+    for name in ("down", "up", "tick"):
+        assert QPixmap(f"{ASSETS}/{name}.png").width() >= 20 * max(SIZES) / 100
+
+
+def test_settings_need_no_scrolling_at_the_normal_size(program, monkeypatch):
+    monkeypatch.setattr(QScreen, "availableSize", lambda _: QSize(2560, 1392))
+    window = program().window
+    window.show()
+    window.open_page("Settings")
+    QApplication.processEvents()
+    area = window.pages.currentWidget().findChild(QScrollArea)
+    assert area.verticalScrollBar().maximum() == 0
+
+
+def test_logo_grows_too(program):
+    window = program().window
+    small = window.logo.pixmap().width()
+    window.window_size.setCurrentIndex(window.window_size.findData(150))
+    assert window.logo.pixmap().width() == round(small * 1.5)

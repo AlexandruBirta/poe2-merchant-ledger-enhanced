@@ -16,11 +16,11 @@ every sale.
 - 🤝 **Shows what you owe your guild** since the last payout, with a report to paste into your chat
 - 🔒 **Stays on your PC:** no account, no login, no internet connection
 
-> ✅ **Version 1.1.0.** Recording ten tabs and labelling a real sale worked in the real game at 2560 x 1440. New in this version,
-> and so far only tested automatically: the payout page, one-copy price changes and the reminder.
+> ✅ **Version 1.2.0.** Recording ten tabs and labelling a real sale worked in the real game at 2560 x 1440. So far only tested
+> automatically: the payout page, one-copy price changes, the reminder, and the new key and size settings.
 
 **Contents:** [Before you start](#-before-you-start) · [Install](#-install) · [First use](#-first-use) ·
-[Every day](#-every-day) · [Payout](#-pay-your-guild) · [Keys](#-keys) · [Labels](#-what-the-labels-mean) ·
+[Every day](#-every-day) · [Payout](#-pay-your-guild) · [Keys](#-keys) · [Text size](#-text-too-small-or-too-large) · [Labels](#-what-the-labels-mean) ·
 [Help](#-something-does-not-work) · [Privacy](#-privacy) · [GGG's rules](#-gggs-rules)
 
 ---
@@ -46,7 +46,7 @@ every sale.
 Closing the window keeps the app running. To end it, right-click the icon → **Quit**.
 
 🔄 **Update:** quit the app, unpack the new version over the old folder and run `install.bat` again. Your data is stored
-elsewhere and is kept. Version 1.1.0 converts it once and keeps the old file as `data-version-1.json`
+elsewhere and is kept. If you come from 1.0.2, it is converted once. The app keeps the old file as `data-version-1.json`
 in the data folder, because older versions cannot read the new one.
 
 🪟 **Start with Windows:** turn it on in **Settings**. Only the small icon appears then. Turn it off before you
@@ -122,7 +122,26 @@ has been listed.
 | **F11** Prices | Shows or hides the list of recorded prices |
 | **F3** Hide | Hides or shows everything |
 
-You can change keys, colours and sizes in **Settings**. The keys work only while the game is in front.
+The keys work only while the game is in front. Change them in **Settings**: click a field and press the new key.
+
+- 🔁 **Key already used by another button?** The two swap their keys.
+- 🔴 **Key used by another program?** The field says so. Choose another one.
+- ↩️ **Reset keys** brings back the keys in the table above.
+- ✅ Allowed are F1 to F24, and Ctrl, Alt or Shift together with a letter, a digit or an F key.
+
+---
+
+## 🔍 Text too small or too large?
+
+![The Settings page](docs/images/settings.png)
+
+| What | Where to change it |
+|---|---|
+| 🪟 The app's window | **Settings** → **Size of this window**, 80 to 150 %. Or press **Ctrl +** and **Ctrl -** in the window, **Ctrl 0** is normal |
+| 💰 The price list (F11) | **Settings** → **Size of the price list**, 80 to 125 %. It keeps its place, so above 100 % it shows the slot only for the item you choose |
+| 🎮 The bar over the game | **Settings** → **Size of the bar**, or drag its lower right corner |
+
+Everything changes at once and is remembered. Colours and borders of the items are in **Settings** too.
 
 <details>
 <summary>🖱️ More about the bar and the price list</summary>
