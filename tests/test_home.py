@@ -91,7 +91,8 @@ def test_next_step_incomplete_tab(data):
 
 def test_next_step_all_done(data):
     set_up(data)
-    assert next_step(data, DEFAULT_KEYS).title == "You are all set"
+    step = next_step(data, DEFAULT_KEYS)
+    assert step.title == "You are all set" and "press F7 in that tab" in step.text and "F8" not in step.text
 
 
 def test_earnings_by_group(data):

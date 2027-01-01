@@ -89,6 +89,7 @@ class Store:
         self.path = path
         self._backup = path.with_name(path.name + ".bak")
         self._file_is_good = True
+        self._older: Path | None = None  # a file in the format before, kept once before it is replaced
         self.damaged: Path | None = None  # where the unreadable file was put, if the older copy had to be used
         self.data = self._load()
 
@@ -103,6 +104,9 @@ class Store:
             json.dump(_to_json(self.data), file, ensure_ascii=False)
             file.flush()
             os.fsync(file.fileno())
+        if self._older:
+            shutil.copyfile(self._older, _unused(self.path.with_name("data-version-1.json")))
+            self._older = None
         if self.path.exists() and self._file_is_good:
             shutil.copyfile(self.path, self._backup)
         os.replace(new, self.path)
@@ -122,13 +126,15 @@ class Store:
             return Data()
         for path in (self.path, self._backup):
             try:
-                data = _from_json(json.loads(path.read_text("utf-8")))
+                raw = json.loads(path.read_text("utf-8"))
+                data = _from_json(raw)
             except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError, RecursionError):
                 self._file_is_good = False
                 continue
             if path == self._backup and self.path.exists():
                 self.damaged = _unused(self.path.with_name("data-damaged.json"))
                 shutil.copyfile(self.path, self.damaged)
+            self._older = path if raw["version"] != VERSION else None
             return data
         raise StoreError(f"The data file and its copy are damaged:\n{self.path}\n{self._backup}")
 

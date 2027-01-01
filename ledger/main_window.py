@@ -118,8 +118,9 @@ class MainWindow(QMainWindow):
         self._rebind, self._folder = rebind, folder
         self._filling = False
         self.setWindowTitle(APP_NAME)
-        self.setMinimumSize(1080, 660)
-        self.resize(QSize(1360, 980).boundedTo(self.screen().availableSize() * 0.95))
+        room = self.screen().availableSize() * 0.94  # with room for the title bar
+        self.setMinimumSize(1080, min(660, room.height()))
+        self.resize(QSize(1360, 980).boundedTo(room))
         self.pages, self.nav = QStackedWidget(), QButtonGroup(self)
         pages = self._home_page, self._items_page, self._sales_page, self._payout_page
         for page in (*pages, self._settings_page, self._help_page):
@@ -355,6 +356,7 @@ class MainWindow(QMainWindow):
             texts = name, price_words(sale.price), source, sale.reason, when(sale.first_seen)
             for column, text in enumerate(texts):
                 self.sales_table.setItem(n, column, _cell(text))
+                self.sales_table.item(n, column).setToolTip(text)  # long ones are cut off
             cell = self.sales_table.item(n, 2)
             cell.setData(Qt.ItemDataRole.UserRole, COLOURS[sale.group or sale.label])
         fit_columns(self.sales_table)
@@ -458,7 +460,8 @@ class MainWindow(QMainWindow):
 
     def _undo_pay(self) -> None:
         last = past_payouts(self.store.data)[0]
-        question = f"Take back the payout of {when(last.time)}? Its {amounts_words(last.total)} count as not paid out."
+        what = f"the payout of {when(last.time)}, {amounts_words(last.total)}"
+        question = f"Take back {what}? Its guild sales count as not paid out again."
         if self._is_sure("Undo payout", question):
             undo(self.store.data)
             self.store.save()

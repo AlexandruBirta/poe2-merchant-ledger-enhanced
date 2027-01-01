@@ -50,7 +50,7 @@ stays active for 2 minutes with `only_prices`: a copy can then change a price an
 - `Sale`: newest first. `baseline` = listed at the starting point. `gap_below` = older sales below were never read.
   `confirmed` = stats compared. `final` = the label no longer changes except by a hover.
   `paid_at` = paid out to the guild. All sales of one payout have the same time.
-- `sales_checked_at`: the last check that read all new sales, for the reminder.
+- `sales_checked_at`: when the last check that read all new sales began at the top of the list, for the reminder.
 - `Round`: a running recording, mode `current` or `all`. It survives a restart.
 
 Times have a time zone. Amounts are `Decimal`. Loading checks version, tab names, states and amounts. If the format changes, raise
@@ -71,7 +71,7 @@ Times have a time zone. Amounts are `Decimal`. Loading checks version, tab names
   in the game's tab list, on a scroll arrow, lost calibration, window size, overlay off). The open tab's own name does not count.
 - **Refused readings** raise `ReadError` with a fixed text. It goes to the bar, the Help page and the log, so never put item text in it.
 - **New price after a check:** accepted only if the copied text equals the recorded item in everything but the price, and has a price.
-  So a copy in another tab or in the stash cannot change a record.
+  So a copy in another tab or in the stash cannot change a record, unless an equal item is there.
 - **Errors in Qt slots** must end in `Controller.failed`, which logs only the type and place of an error.
 - **Game text is shown as plain text** (`Qt.TextFormat.PlainText`), never as HTML.
 - **Settings:** the same `Settings` object is shared by all parts, so change it in place.

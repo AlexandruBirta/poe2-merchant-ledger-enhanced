@@ -468,7 +468,7 @@ def test_another_item_changes_nothing_while_only_prices_are_taken(store, rec):
     """It may be an item of the stash, which opens at the same place."""
     checked(rec, store)
     before = store.data.items[0].item
-    assert "another item" in rec.copy(item("Zeal Ruby"), (0, 0), True).message
+    assert "another item. Record this tab again" in rec.copy(item("Zeal Ruby"), (0, 0), True).message
     assert store.data.items[0].item is before and states(store) == [
         ("Bramble Shard Emerald", "Solo 1", "present"), ("Glyph Scar Sapphire", "Solo 1", "present")]  # fmt: skip
 

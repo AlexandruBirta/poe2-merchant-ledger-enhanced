@@ -139,3 +139,18 @@ def test_new_times_are_kept(tmp_path):
     store.data.sales[0].paid_at = store.data.sales_checked_at = store.data.items[0].listed_at = at(7)
     store.save()
     assert Store(tmp_path / "data.json").data == store.data
+
+
+def test_file_of_the_version_before_is_kept_once(tmp_path):
+    """So that going back to the older app stays possible."""
+    path, kept = tmp_path / "data.json", tmp_path / "data-version-1.json"
+    filled(path)
+    raw = json.loads(path.read_text("utf-8")) | {"version": 1}
+    path.write_text(json.dumps(raw), "utf-8")
+    (tmp_path / "data.json.bak").unlink(missing_ok=True)
+    store = Store(path)
+    for _ in range(3):
+        store.save()
+    assert json.loads(kept.read_text("utf-8")) == raw
+    Store(path).save()
+    assert len(list(tmp_path.glob("data-version-1*"))) == 1

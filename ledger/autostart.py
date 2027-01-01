@@ -13,14 +13,19 @@ def _run_key() -> QSettings:
     return QSettings(place, QSettings.Format.NativeFormat)
 
 
+def _command() -> str:
+    return f'"{START}" tray'
+
+
 def is_on() -> bool:
-    return _run_key().contains(NAME)
+    """An entry for another copy of the app, or from before this folder was moved, does not count."""
+    return _run_key().value(NAME) == _command()
 
 
 def set_on(on: bool) -> None:
     key = _run_key()
     if on:
-        key.setValue(NAME, f'"{START}" tray')
+        key.setValue(NAME, _command())
     else:
         key.remove(NAME)
     key.sync()

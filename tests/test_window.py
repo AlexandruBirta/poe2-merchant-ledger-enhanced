@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 from helpers import at, full_screen, item
 from PIL import Image
-from PySide6.QtCore import QEvent, QLockFile, QPointF, Qt
-from PySide6.QtGui import QColor, QMouseEvent
+from PySide6.QtCore import QEvent, QLockFile, QPointF, QSize, Qt
+from PySide6.QtGui import QColor, QMouseEvent, QScreen
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
@@ -803,6 +803,7 @@ def test_start_with_windows(program):
     p.window.with_windows.click()
     command = autostart._run_key().value(autostart.NAME)
     assert autostart.is_on() and command.endswith('start.bat" tray')
+    assert autostart.START.is_file()
     p.window.with_windows.click()
     assert not autostart.is_on()
 
@@ -874,5 +875,40 @@ def test_price_list_beside_the_game_shows_whole_names(program):
 def test_window_is_never_larger_than_the_screen(program):
     window = program().window
     room = window.screen().availableSize()
-    assert window.width() <= max(room.width(), window.minimumWidth())
-    assert window.height() <= max(room.height(), window.minimumHeight())
+    assert window.minimumWidth() <= 1080 and window.width() <= max(room.width(), 1080)
+    assert window.height() <= room.height()
+
+
+def test_start_entry_of_another_folder_does_not_count(program):
+    autostart._run_key().setValue(autostart.NAME, '"D:\\old\\start.bat" tray')
+    p = program()
+    p.window.refresh()
+    assert not p.window.with_windows.isChecked()
+    p.window.with_windows.click()
+    assert str(autostart.START) in autostart._run_key().value(autostart.NAME)
+
+
+def test_window_fits_a_small_screen_with_scaling(program, monkeypatch):
+    """1920x1080 at 150 %, without the taskbar."""
+    monkeypatch.setattr(QScreen, "availableSize", lambda _: QSize(1280, 672))
+    window = program().window
+    assert window.height() + 35 <= 672 and window.minimumHeight() + 35 <= 672
+
+
+def test_cut_off_text_in_the_sales_table_has_a_tooltip(program):
+    window = program().window
+    window.refresh()
+    for column in (0, 3):
+        cell = window.sales_table.item(0, column)
+        assert cell.toolTip() == cell.text()
+
+
+def test_undo_question_promises_no_amount(program, monkeypatch):
+    """A paid sale may have lost its guild label since."""
+    p = program()
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: asked.append(a[2]) or QMessageBox.StandardButton.Yes)
+    p.window.refresh()
+    p.window.pay.click()
+    p.window.undo_pay.click()
+    assert "guild sales" in asked[1] and "count as not paid out" in asked[1]

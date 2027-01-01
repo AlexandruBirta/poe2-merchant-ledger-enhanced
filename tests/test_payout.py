@@ -81,3 +81,21 @@ def test_report_to_paste():
 
 def test_report_of_a_total_too_small_to_split():
     assert "Split between 20: nothing, less than one orb each" in report(open_payout(Data(sales=[sale(1)])), 20, False)
+
+
+def test_a_paid_sale_that_loses_its_guild_label_is_told():
+    """Otherwise the guild could be paid twice for one item."""
+    for label in ("HOVER", "Solo 1"):
+        notes = open_payout(Data(sales=[sale(2, minute=9), sale(1, label, paid_at=at(5))])).notes
+        assert len(notes) == 1 and "1 sale" in notes[0] and "already paid out (10 chaos)" in notes[0]
+
+
+def test_notes_are_only_about_sales_since_the_last_payout():
+    old = [sale(1, "HOVER"), sale(2, price=None), sale(3, gap_below=True, paid_at=at(5))]
+    assert open_payout(Data(sales=old)).notes == ()
+    new = [sale(4, "HOVER", minute=9), sale(5, price=None, minute=9), sale(6, gap_below=True, minute=9)]
+    assert len(open_payout(Data(sales=new + old)).notes) == 3
+
+
+def test_a_gap_below_the_starting_point_is_no_news():
+    assert open_payout(Data(sales=[sale(1, gap_below=True, baseline=True)])).notes == ()

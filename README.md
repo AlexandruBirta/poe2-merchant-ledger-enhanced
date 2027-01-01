@@ -46,10 +46,11 @@ every sale.
 Closing the window keeps the app running. To end it, right-click the icon → **Quit**.
 
 🔄 **Update:** quit the app, unpack the new version over the old folder and run `install.bat` again. Your data is stored
-elsewhere and is kept. Version 1.1.0 converts it once, and older versions cannot read it afterwards.
+elsewhere and is kept. Version 1.1.0 converts it once and keeps the old file as `data-version-1.json`
+in the data folder, because older versions cannot read the new one.
 
-🪟 **Start with Windows:** turn it on in **Settings**. Only the small icon appears then. Turn it off again before you move or
-delete this folder.
+🪟 **Start with Windows:** turn it on in **Settings**. Only the small icon appears then. Turn it off before you
+delete this folder, and turn it on again after you move it.
 
 ---
 
@@ -77,7 +78,8 @@ The app's **Home** page shows your next step all the time.
    says `All new sales read`.
 3. ❓ A row says `HOVER`? Point at it so that the item pops up, then press **F7** while the labels are still there.
 4. 🔍 Open each merchant tab and press **F7** once. Empty slots show what was there and its price.
-5. ➕ **Added items?** Press **F7** in that tab. Only the new items are red. Copy them.
+5. ➕ **Added items?** Press **F7** in that tab. Only the new items are red. Copy them. If a new item looks exactly like the one that
+   was in its slot before, the app cannot see the difference: press **F8** and copy the tab again.
 6. 💱 **Changed a price?** Press **F7** in that tab and copy just that item. The bar says `new price 7 chaos`.
    This works for 2 minutes after the key press or the last copy.
 
@@ -100,8 +102,8 @@ Open the app's window → **Payout**. It shows what the guild tabs earned since 
 2. 📋 **Copy report**, then paste it into your chat. Tick **List every item** to add each sale.
 3. 💸 Hand over the orbs in the game yourself, then click **Mark as paid out**. The next payout starts at zero.
 
-Wrong click? **Undo last payout** takes it back. A yellow line tells you if sales are missing from the total, for example because
-their tab is not known.
+Wrong click? **Undo last payout** takes it back. A yellow line tells you if new sales are missing from the total,
+for example because their tab is not known, or if a sale you already paid out turned out not to be a guild sale.
 
 📊 Want your own statistics? **Sales** → **Copy as table**, then paste it into a spreadsheet. **Items** shows how long each item
 has been listed.
@@ -193,7 +195,7 @@ Open the app's window → **Help**. Each line with a ✗ says what to do.
 | `Modifier details are missing` | Try Ctrl+Alt+C |
 | Renamed or deleted a merchant tab | Window → **Items** → choose the old name → **This tab does not exist any more** |
 | The frames do not fit | Window → **Help** → **Calibrate again** |
-| `another item. Press the key again to record it` | After a check, a copy can only change a price. Press F7 again and copy the red items |
+| `another item. Record this tab again` | The item in this slot is not the recorded one, but looks the same. Press **F8** and copy the red items |
 | New league | Window → **Help** → **New league**. Old data is kept in a separate file |
 
 </details>

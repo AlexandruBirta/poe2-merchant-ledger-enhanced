@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 
@@ -885,6 +886,74 @@ def test_reminder_can_be_switched_off(w, history):
     w.game = None
     w.c.game_tick()
     w.later(99 * 3600)
+    w.game = GAME
+    w.c.game_tick()
+    assert "last checked" not in w.message
+
+
+def test_every_copy_gives_two_more_minutes(w, merchant):
+    finished(w, merchant)
+    for price in ("7 chaos", "8 chaos"):
+        w.later(100)
+        w.c.mouse_tick()
+        assert w.copy(item(price=price).raw, (0, 0)) == 1
+    assert w.store.data.items[0].item.price.amount == 8
+
+
+def test_late_copy_is_not_read_even_before_the_next_tick(w, merchant):
+    finished(w, merchant)
+    w.later(200)
+    assert read_directly(w, item(price="7 chaos").raw) == 0
+    assert "New price?" not in w.c.bar.text
+
+
+def read_directly(w, text):
+    """A notice of the clipboard with no timer running before it."""
+    reads = []
+    w.c.clipboard_changed(lambda: reads.append(1) or text)
+    return len(reads)
+
+
+def test_offer_of_a_new_price_ends_with_the_time(w, merchant):
+    finished(w, merchant)
+    w.later(200)
+    w.c.mouse_tick()
+    assert "New price?" not in w.c.bar.text and w.c.bar.text
+
+
+def test_copies_after_a_check_are_no_fault(w, merchant):
+    finished(w, merchant)
+    w.copy(item().raw, (0, 0))
+    assert "price unchanged" in w.message and w.c.health.copy_ok
+    before = w.message
+    w.copy("some chat text", (0, 0))
+    w.mouse = OUTSIDE
+    w.copy("Item Class: Rings")
+    assert w.message == before and w.c.health.copy_ok
+
+
+def test_scrolled_list_hours_later_is_no_new_check(w, history, monkeypatch):
+    w.key("check", history)
+    first, real = w.now, app_module.read_history
+    w.later(10 * 3600)
+    monkeypatch.setattr(app_module, "read_history", lambda picture: replace(real(picture), at_top=False))
+    w.key("check", history)
+    assert w.store.data.sales_checked_at == first
+
+
+def test_unfinished_check_is_no_check(w, history, monkeypatch):
+    add = w.c.intake.add
+    monkeypatch.setattr(w.c.intake, "add", lambda *a: replace(add(*a), status="more"))
+    w.key("check", history)
+    assert w.store.data.sales_checked_at is None
+
+
+def test_no_reminder_while_recording(w, merchant, history):
+    w.key("check", history)
+    w.key("record_tab", few_items(merchant, 2))
+    w.later(9 * 3600)
+    w.game = None
+    w.c.game_tick()
     w.game = GAME
     w.c.game_tick()
     assert "last checked" not in w.message

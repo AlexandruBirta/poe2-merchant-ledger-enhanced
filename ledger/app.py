@@ -13,7 +13,7 @@ from PIL import Image
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from ledger import ocr, screens, tabs
-from ledger.flow import Flow, View
+from ledger.flow import NEW_PRICE, Flow, View
 from ledger.history import Row, read_history, read_popup, scroll_handles, was_scrolled
 from ledger.intake import Intake
 from ledger.items import ItemTextError, parse_item
@@ -162,7 +162,7 @@ class Controller(QObject):
 
     def clipboard_changed(self, read_text: Callable[[], str]) -> None:
         """Windows often reports one Ctrl+C several times, but it may be read only once."""
-        if not self._on or not self.flow.recorder.active or self._find_game() is None:
+        if not self._on or self._prices_ended() or not self.flow.recorder.active or self._find_game() is None:
             return
         try:
             if self._last_notice is None or not timedelta(0) <= self._clock() - self._last_notice < REPEATED:
@@ -176,8 +176,7 @@ class Controller(QObject):
         """Only the mouse position is looked at: is it still on one item, or on its way to another tab?"""
         if self._game is None or self._layout is None or not self._on:
             return
-        if self.flow.recorder.only_prices and self._clock() > self._prices_until:
-            self._end_prices()
+        if self._prices_ended():
             return
         x, y = from_window(self._layout, *self._mouse(self._game))
         in_strip, in_list = self._other_tabs
@@ -396,7 +395,7 @@ class Controller(QObject):
         result = self.intake.add(page, self._clock())
         apply(self.store, match_sales(data.sales, data.items))
         if result.status in ("reached", "end") and self.intake.started_at:
-            data.sales_checked_at = self._clock()
+            data.sales_checked_at = self.intake.started_at  # newer sales are above, and were not read
             finish_check(self.store, self.intake.started_at, result.status == "reached")
         self._rows = list(zip(page.rows, result.sale_ids, strict=True))
         self._handles = scroll_handles(reference)
@@ -453,7 +452,10 @@ class Controller(QObject):
             self._last_copy = text, self._clock()
 
     def _use_copy(self, text: str) -> None:
-        now = self._clock()
+        now, only_prices = self._clock(), self.flow.recorder.only_prices
+        x, y = from_window(self._layout, *self._mouse(self._game))
+        if only_prices and (tabs.cell_at(x, y) is None or "Item Class:" not in text):
+            return  # nobody asked for this copy, so it is no fault
         if "Item Class:" not in text or len(text) > LONGEST_TEXT:
             self._note_copy("not recorded: the copied text was not an item")
             return
@@ -463,14 +465,13 @@ class Controller(QObject):
             self._note_copy(f"not recorded: {error}")
             self._say(str(error))
             return
-        x, y = from_window(self._layout, *self._mouse(self._game))
-        if self.flow.recorder.only_prices and tabs.cell_at(x, y) is None:
-            self._note_copy("not used: the mouse was not over the merchant tab")
-            return
         steady = self._item_at(x, y) == self._under_mouse and now - self._since >= STEADY
         self._show(self.flow.copy(item, tabs.cell_at(x, y), steady))
-        recorded = any(stored.item is item for stored in self.store.data.items)
-        self._note_copy("recorded" if recorded else "not recorded, the bar says why")
+        if only_prices:
+            self._note_copy("compared for a new price")
+        else:
+            recorded = any(stored.item is item for stored in self.store.data.items)
+            self._note_copy("recorded" if recorded else "not recorded, the bar says why")
         self.prices.refresh()
         self.data_changed.emit()
 
@@ -497,6 +498,14 @@ class Controller(QObject):
             self.mouse_timer.start()
         else:
             self.mouse_timer.stop()
+
+    def _prices_ended(self) -> bool:
+        """Is the time for new prices over? The bar may be hidden and stays so."""
+        over = self.flow.recorder.only_prices and self._clock() > self._prices_until
+        if over:
+            self._end_prices()
+            self.bar.set_progress(self.bar.text.removesuffix(NEW_PRICE), *self._progress, self.flow.mode)
+        return over
 
     def _end_prices(self) -> None:
         self.flow.recorder.pause()

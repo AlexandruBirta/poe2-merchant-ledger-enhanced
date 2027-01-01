@@ -2,7 +2,7 @@
 
 ## State
 
-Version 1.1.0, 1 January 2027. 795 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
+Version 1.1.0, 1 January 2027. 811 tests, clean on Python 3.12 and 3.14. 1.0.2 was the last version used in the real game. A full recording of ten tabs worked in the real game,
 and the saved data was checked: no gaps, overlaps or wrong sizes. The first new sale got the right label by name
 and price (F7). Not yet confirmed in the game: settling a `HOVER` row of a new sale, and everything new in 1.1.0.
 
@@ -36,6 +36,8 @@ works without setup for 2560x1440; default look that can be changed; everything 
 | A weapon with a thin handle between two columns was cut in half (1.0.2) | Slot edges were skipped on both sides, which left a blind strip |
 | The log did not say why a key press recorded nothing (1.0.2) | Log every refusal with its message |
 | A sale found while the question "Mark as paid out?" was open would have been marked too (1.1.0, found before release) | Act on what was shown, not on the data of now |
+| A sale that was paid out could lose its guild label later, and the page said "not included" (1.1.0, found in review) | Money that moved needs its own note |
+| "Press the key again" led nowhere for an item that looks like the one before it (1.1.0, found in review) | Follow every advice once yourself |
 | One Ctrl+C was read several times | Ignore repeated notices before reading |
 
 ## Known limits, left on purpose

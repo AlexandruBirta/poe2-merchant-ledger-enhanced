@@ -124,3 +124,7 @@ Left as they are:
 - Left out: the usual time until a sale, setting the tab of an `UNKNOWN` sale by hand, names of the people who share.
 - Text is 17 px instead of 13, on the bar 15, because the owner's monitor shows 2560x1440 without scaling. The price list beside the game
   has a fixed free space, so its column "As of" moved to the chosen item. The bar keeps its size and shows words from a width of 715.
+- Payout notes cover only sales since the last payout, so a yellow line always means something new. The exception is a paid sale that is no
+  longer labelled as guild: it stays, because money may have been paid twice. Nothing is corrected automatically.
+- The file in the old format is kept once as `data-version-1.json`. Cost: one more file in the data folder.
+- The reminder counts from when the last complete check began at the top of the list, not from its last key press.

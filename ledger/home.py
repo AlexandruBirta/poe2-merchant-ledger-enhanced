@@ -57,7 +57,7 @@ def next_step(data: Data, keys: dict[str, str]) -> Step:
     return Step(
         "You are all set",
         f"When something has sold, open Sales History and press {keys['check']}. "
-        f"After adding or repricing items, press {keys['record_tab']} in that tab.",
+        f"After adding or repricing items, press {keys['check']} in that tab and copy them.",
     )
 
 

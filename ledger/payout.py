@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from ledger.matching import HOVER
 from ledger.prices import amounts_words, price_words, tab_order
 from ledger.store import Data, Sale
 
@@ -28,21 +27,22 @@ class PastPayout:
 
 
 def open_payout(data: Data) -> Payout:
-    guild = [s for s in data.sales if s.group == "GUILD" and s.paid_at is None]
-    sales = tuple(s for s in guild if s.price)
+    sales = tuple(s for s in data.sales if s.group == "GUILD" and s.paid_at is None and s.price)
     names = sorted({s.label for s in sales}, key=tab_order)
     tabs = {name: [s for s in sales if s.label == name] for name in names}
-    return Payout(
-        sales, {name: (len(part), _add(part)) for name, part in tabs.items()}, _add(sales), _notes(data, guild)
-    )
+    return Payout(sales, {name: (len(part), _add(part)) for name, part in tabs.items()}, _add(sales), _notes(data))
 
 
-def _notes(data: Data, guild: list[Sale]) -> tuple[str, ...]:
+def _notes(data: Data) -> tuple[str, ...]:
     last = max((s.paid_at for s in data.sales if s.paid_at), default=None)
-    new = [s for s in data.sales if not s.baseline]
-    doubtful = [s for s in new if s.group is None and (s.label == HOVER or last is None or s.first_seen > last)]
-    priceless = [s for s in guild if s.price is None]
+    new = [s for s in data.sales if not s.baseline and (last is None or s.first_seen > last)]
+    doubtful = [s for s in new if s.group is None and s.paid_at is None]
+    priceless = [s for s in new if s.group == "GUILD" and s.paid_at is None and s.price is None]
+    moved = [s for s in data.sales if s.paid_at and s.group != "GUILD"]
     notes = []
+    if moved:
+        words = f"{_count(len(moved), 'sale')} already paid out ({amounts_words(_add(moved))})"
+        notes.append(f"Maybe paid too much: {words} no longer counted as guild. See the page Sales")
     if doubtful:
         notes.append(f"Not included: {_count(len(doubtful), 'new sale')} without a known tab. See the page Sales")
     if priceless:

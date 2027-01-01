@@ -258,6 +258,7 @@ def test_key_problem_is_shown(bar):
 @pytest.mark.parametrize("text", [
     "Guild 12: 14 items gone, assumed sold, 3 items without details also gone (120/144)",
     "Guild 12: same text as another item. If there are two, press Ctrl+C again (120/144)",
+    "Guild 12: another item. Record this tab again (120/144)",
     "Guild 12: the copied text is from another item. Press Ctrl+C again (120/144)",
     "Guild 12 complete: 144 items. Open a red tab, press Ctrl+Shift+F10",
     "Price not readable: Overpowering Storm Dagger of the Cha. Scroll a little, press again",

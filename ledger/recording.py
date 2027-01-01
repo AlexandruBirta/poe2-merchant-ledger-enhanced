@@ -92,7 +92,7 @@ class Recorder:
     def _new_price(self, item: Item, stored: StoredItem) -> str:
         """Nothing else may change: the stash opens at the same place, and its items have no price."""
         if stored.item is None or not same_item(stored.item, item):
-            return "another item. Press the key again to record it"
+            return "another item. Record this tab again"
         if "\nNote: " not in item.raw:
             return "no price in the copied text"
         if item.price == stored.item.price:
