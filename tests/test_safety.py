@@ -49,7 +49,8 @@ def test_no_forbidden_code():
 
 USED_MODULES = {
     "PIL", "PySide6", "base64", "collections", "concurrent", "ctypes", "dataclasses", "datetime", "decimal", "difflib",
-    "functools", "io", "json", "ledger", "logging", "numpy", "os", "pathlib", "re", "shutil", "sys", "traceback", "winrt",
+    "functools", "io", "json", "ledger", "logging", "numpy", "os", "pathlib", "re", "shutil", "sys", "traceback",
+    "winrt",
 }  # fmt: skip
 WINDOWS_CALLS = {  # asks for the front window, its place and the mouse position, and registers the keys
     "GetForegroundWindow", "GetWindowTextW", "GetClientRect", "ClientToScreen", "GetCursorPos",
@@ -74,3 +75,9 @@ def test_screen_and_clipboard_are_read_in_one_place_only(word, places):
     assert {name: count for name, count in found.items() if count} == places
     others = ("grabWindow", "clipboard().text", "clipboard().image", "setText(text, mode", "GetClipboardData", "BitBlt")
     assert not [p.name for p in SOURCES for other in others if other in p.read_text("utf-8")]
+
+
+def test_code_with_known_flaws_in_the_packages_is_not_used():
+    """ImageMath (CVE-2026-137940) and loading of font files (CVE-2026-124650, CVE-2026-124632)."""
+    flawed = ("ImageMath", "addApplicationFont", "QRawFont", "FontLoader", "ImageFont")
+    assert not [(p.name, word) for p in SOURCES for word in flawed if word in p.read_text("utf-8")]

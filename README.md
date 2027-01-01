@@ -31,7 +31,7 @@ sale.
 | | |
 |---|---|
 | 🪟 **Windows** | 10 or 11 |
-| 🐍 **Python** | 3.12, 64-bit ([download](https://www.python.org/downloads/windows/)) |
+| 🐍 **Python** | 3.14, 64-bit. 3.12 works too, but has had no Windows updates since April 2025 ([download](https://www.python.org/downloads/windows/)) |
 | 🎮 **Game** | English, **Windowed Fullscreen**, HDR off |
 | 🖥️ **Resolution** | 2560 x 1440. The app refuses other sizes if it cannot read them safely |
 | 🔤 **Windows language** | English installed as a language (for text recognition) |
@@ -41,7 +41,7 @@ sale.
 
 ## 🚀 Install
 
-1. 🐍 Install **Python 3.12**.
+1. 🐍 Install **Python 3.14**.
 2. 📥 Download this project: green **Code** button → **Download ZIP**, then unpack it.
 3. 📦 Double-click **`install.bat`** and wait until it says `Done`. This is the only step that needs the internet.
 4. ▶️ Double-click **`start.bat`**.

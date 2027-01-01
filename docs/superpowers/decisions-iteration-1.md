@@ -46,13 +46,21 @@ Where the app differs from the plan, why, and what it costs if the decision is w
 - Final: two different equal rows still join a new page to known sales (replaces the Task 8 ruling for two equal rows) — otherwise a user who keeps 3 rows visible is told to scroll up — cost: about 1 in 9,000 random lists ends a check too early
 - Final: F8 on a finished tab during Record all repeats that tab and leaves the round running — the whole round ended before — cost: to leave Record all, click its button
 
-## Known small problems
+## Second review, 1 January 2027
 
-- calibration corners that are equal, crossed or far too close cause an error or a long freeze
-- if data.json and data.json.bak are both damaged, the message names only the first
-- the price list goes back to sorting by tab after each update
-- tray "Recorded prices" needs two clicks if the list was open and hidden with the game
-- changing a look setting can undo a bar size set with the mouse while the window was open
-- Ctrl+C right after "Calibrate again" shows an error instead of a hint
-- the full text of a shortened bar message has no tooltip
-- two starts within a moment could both run
+- The window has a sidebar with Home, Items, Sales, Settings and Help instead of tabs. Home names the next step
+- Further clipboard notices within 150 ms after the last handled one are ignored without reading the clipboard — GGG allows one reading per key press, and Windows often sends several notices for one Ctrl+C — cost: a second Ctrl+C within that time does not count
+- All eight small problems known after the first review are fixed, each with a test
+- Python 3.14 is preferred, 3.12 still works — python.org has made no Windows installers for 3.12 since 3.12.10 (April 2025). All tests ran on 3.14.11 and 3.12.3
+
+### Security of the packages, checked on 1 January 2027
+
+Every package is the newest version on PyPI. Three flaws are published for these versions, and PyPI has no fixed version yet:
+
+| Package | Flaw | Needs | In this app |
+|---|---|---|---|
+| Pillow 13.0.0 | CVE-2026-137940, low, fixed in 13.1.0 | ImageMath division on a crafted picture | ImageMath is not used |
+| Qt 6.12.1 | CVE-2026-124650, medium, fixed in 6.12.2 | loading a crafted font file | no font files are loaded |
+| Qt 6.12.1 | CVE-2026-124632, low, fixed in 6.12.2 | loading a crafted font file | no font files are loaded |
+
+`pip-audit` knows only the first one. Qt's own list is at https://www.qt.io/security-advisories. Update when 13.1.0 and 6.12.2 are out.

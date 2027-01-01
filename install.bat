@@ -1,14 +1,15 @@
 @echo off
 rem Creates a private Python environment in this folder. Nothing is installed elsewhere.
 cd /d "%~dp0"
-py -3.12 --version >nul 2>&1
-if errorlevel 1 (
-    echo Python 3.12 was not found.
+set "PY="
+for %%v in (3.14 3.12) do if not defined PY (py -%%v --version >nul 2>&1 && set "PY=-%%v")
+if not defined PY (
+    echo Python 3.14 was not found.
     echo Get it from https://www.python.org/downloads/windows/ and run this file again.
     pause
     exit /b 1
 )
-if not exist ".venv\Scripts\python.exe" py -3.12 -m venv .venv
+if not exist ".venv\Scripts\python.exe" py %PY% -m venv .venv
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --require-hashes -r requirements.txt
 if errorlevel 1 (
     echo.
