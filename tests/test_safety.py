@@ -4,6 +4,8 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 SOURCES = sorted((Path(__file__).parent.parent / "ledger").rglob("*.py"))
 MODULES = {
     "socket", "http", "urllib", "requests", "httpx", "aiohttp", "ssl", "ftplib",
@@ -41,3 +43,34 @@ def test_checker_notices_forbidden_code():
 def test_no_forbidden_code():
     assert len(SOURCES) >= 2
     assert {p.name: problems(p.read_text(encoding="utf-8")) for p in SOURCES if problems(p.read_text("utf-8"))} == {}
+
+
+# Everything that is not on these lists is refused, so new ways to reach the game or the internet are noticed too.
+
+USED_MODULES = {
+    "PIL", "PySide6", "base64", "collections", "concurrent", "ctypes", "dataclasses", "datetime", "decimal", "difflib",
+    "functools", "io", "json", "ledger", "logging", "numpy", "os", "pathlib", "re", "shutil", "sys", "traceback", "winrt",
+}  # fmt: skip
+WINDOWS_CALLS = {  # asks for the front window, its place and the mouse position, and registers the keys
+    "GetForegroundWindow", "GetWindowTextW", "GetClientRect", "ClientToScreen", "GetCursorPos",
+    "RegisterHotKey", "UnregisterHotKey", "DwmFlush",
+}  # fmt: skip
+
+
+def test_only_known_modules_are_used():
+    used = {name.split(".")[0] for p in SOURCES for name in imported(p.read_text("utf-8"))}
+    assert used - USED_MODULES == set()
+
+
+def test_only_known_windows_functions_are_called():
+    calls = {c for p in SOURCES for c in re.findall(r"_(?:user32|dwmapi)\.(\w+)", p.read_text("utf-8"))}
+    assert calls - {"restype", "argtypes"} - WINDOWS_CALLS == set()
+    assert {p.name for p in SOURCES if "ctypes" in imported(p.read_text("utf-8"))} == {"win.py"}
+
+
+@pytest.mark.parametrize("word,places", [("ImageGrab.grab(", {"win.py": 1}), (".mimeData(", {"__main__.py": 1})])
+def test_screen_and_clipboard_are_read_in_one_place_only(word, places):
+    found = {p.name: p.read_text("utf-8").count(word) for p in SOURCES}
+    assert {name: count for name, count in found.items() if count} == places
+    others = ("grabWindow", "clipboard().text", "clipboard().image", "setText(text, mode", "GetClipboardData", "BitBlt")
+    assert not [p.name for p in SOURCES for other in others if other in p.read_text("utf-8")]

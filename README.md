@@ -18,8 +18,11 @@ sale.
 - 🟥🟩 **Shows what is left to record:** items start red and turn green once they are saved
 - 💰 **Remembers every price**, so you can still see what sold and for how much without Sales History
 - 📋 **Lists all recorded prices** with sums per currency, solo and guild apart
+- 🧭 **Tells you the next step**, and how much came from solo and from guild tabs
 - 🎨 **Customizable:** colours, frames, ticks, keys, bar size
 - 🔒 **Stays on your PC:** no account, no login, no internet connection
+
+![The Home page](docs/images/window.png)
 
 ---
 
@@ -51,6 +54,8 @@ right-click the icon → **Quit**.
 ---
 
 ## 🏁 First use
+
+The **Home** page shows these steps too and ticks them off as you go.
 
 1. 📛 **Name your merchant tabs** `Solo 1`, `Solo 2`, `Guild 1` and so on. Each name must be unique.
 2. 🕐 **Set the starting point:** open **Sales History**, scroll to the top and press **F7** once. Sales already listed count as old.
@@ -89,12 +94,25 @@ right-click the icon → **Quit**.
 | **F11** | 📋 Prices | Shows or hides the list of recorded prices |
 | **F3** | 👁️ Hide | Hides or shows everything |
 
-- The keys work only while the game is in front. You can change them in **Look and keys**.
+- The keys work only while the game is in front. You can change them in **Settings**.
 - Clicking **Check** or **Record** only tells you which key to press, because GGG's rules ask for a manual key press.
   Clicking a running recording stops it.
 - Drag the bar by its left edge, resize it at its lower right corner. Double-click it to open the window.
+- Is a message cut off with `...`? Put the mouse on the bar to read all of it.
 - The bar hides after 20 seconds without use and returns with any of the keys.
 - The price list can stand on any monitor. If your monitors change, it returns to its normal place.
+
+---
+
+## 🪟 The window
+
+| Page | What you find there |
+|---|---|
+| 🏠 **Home** | What to do next, and what was sold from solo and guild tabs |
+| 📦 **Items** | Your tabs, all recorded items and prices, with search |
+| 💰 **Sales** | All sales with their tab and the reason, with filter and search |
+| ⚙️ **Settings** | Keys, colours, frames, bar size |
+| ❓ **Help** | Checks if everything works, calibration, new league |
 
 ---
 
@@ -145,12 +163,20 @@ In the price list, `sold?` means the slot became empty, but no sale was found ye
 
 The app is built to follow [GGG's rules for third-party apps](https://www.pathofexile.com/developer/docs) as read on **1 January 2027**:
 
-- ✅ One reading of the screen or clipboard for each key you press
-- ✅ It never clicks, types or moves the mouse for you
-- ✅ It does not read or change the game's memory or files
+| Rule | What the app does |
+|---|---|
+| Read the screen or clipboard only once per manual key press | ✅ One picture per key, one clipboard reading per Ctrl+C. Clicks and timers read neither |
+| No automated input that affects the game | ✅ It never clicks, types or moves the mouse |
+| Do not interact with the game or its files | ✅ It does not open the game's memory, files or network traffic |
+| The user knows what is done with the data | ✅ The Home page says what is read. Nothing leaves your PC |
+| No commercial use, no look of an official product | ✅ Free, with the notice below |
+
+Between key presses the app only looks at the title and place of the window in front and at the mouse position. Automatic
+tests check these points.
 
 ❗ **GGG has not approved this app.** GGG does not approve third-party tools in general, and its rules can change. Nobody but
-GGG can promise that a tool is allowed, so you use it at your own risk.
+GGG can promise that a tool is allowed, so you use it at your own risk. GGG also does not say whether the
+game's own Ctrl+C counts as "manual key press". The app assumes that it does.
 
 **This product isn't affiliated with or endorsed by Grinding Gear Games in any way.**
 
@@ -158,24 +184,24 @@ GGG can promise that a tool is allowed, so you use it at your own risk.
 
 ## 🩺 Nothing happens?
 
-Open the app's window → **Status**. Each line with a ✗ says what to do.
+Open the app's window → **Help**. Each line with a ✗ says what to do.
 
 | Problem | Solution |
 |---|---|
 | Keys do nothing | Click into the game. Set it to **Windowed Fullscreen** |
-| A key is shown in red | Another program uses it. Choose another in **Look and keys** |
+| A key is shown in red | Another program uses it. Choose another in **Settings** |
 | `Open a merchant tab first` | The whole tab must be visible. Turn HDR off |
 | `Move the mouse off the grid` | An item popup hides part of the tab. Move the mouse away and press the key again |
 | `Could not read the tab names` | Use only `Solo` or `Guild` with a number, rising from left to right |
 | A sale shows `no price` | The price could not be read or its currency is unknown. Hover over the row and press F7 |
 | `The items look darker or brighter than before` | Clear the game's **Highlight Items** box and press the key again |
 | `Could not tell these rows apart` | Scroll a little so that different items are visible, then press F7 again |
-| Renamed or deleted a merchant tab | Window → **Tabs** → choose the old name → **This tab does not exist any more** |
+| Renamed or deleted a merchant tab | Window → **Items** → choose the old name → **This tab does not exist any more** |
 | `Rows were skipped` | Scroll up until about 3 rows you have already read are visible |
 | Ctrl+C does not turn an item green | Keep the mouse still on the item. The bar shows the reason |
 | `Modifier details are missing` | Try Ctrl+Alt+C |
-| The frames do not fit | Window → **Calibration** |
-| New league | Window → **Tabs** → **New league**. Old data is kept in a separate file |
+| The frames do not fit | Window → **Help** → **Calibrate again** |
+| New league | Window → **Help** → **New league**. Old data is kept in a separate file |
 
 **Test tool:** it shows exactly what the app reads on your screen. Quit the app, open a command prompt in this folder and run
 
@@ -201,10 +227,11 @@ game screen, so look at them before you share them.
 | Reading pictures and text | `ocr.py`, `tabs.py`, `history.py`, `items.py`, `layout.py` |
 | Deciding | `recording.py`, `flow.py`, `intake.py`, `matching.py`, `prices.py` |
 | Windows | `win.py` (the only file that talks to Windows itself) |
-| What you see | `overlay.py`, `bar.py`, `window.py`, `tray.py`, `theme.py` |
+| What you see | `overlay.py`, `bar.py`, `home.py`, `main_window.py`, `window.py`, `tray.py`, `theme.py` |
 | Everything together | `app.py`, `__main__.py`, `store.py`, `settings.py` |
 
-`tests/test_safety.py` fails if network code, simulated input, hooks or memory access are ever added. 🛡️
+`tests/test_safety.py` fails if network code, simulated input, hooks or memory access are ever added, or if the screen or
+clipboard is read in a new place. 🛡️
 The design and plan are in `docs/superpowers`.
 
 ---

@@ -1,3 +1,4 @@
+import random
 from datetime import timedelta
 from decimal import Decimal
 
@@ -614,3 +615,40 @@ def test_copy_right_after_calibrate_again(w, merchant, text_t):
     w.mouse = OUTSIDE
     w.key("record_tab")
     assert w.c.flow.recorder.active
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_a_restless_player_never_causes_an_extra_reading(w, both, merchant, history, text_t, seed):
+    """Anything in any order: one reading at most for each key press or Ctrl+C, and never an error."""
+    chance, presses, copies, reads = random.Random(seed), 0, 0, []
+    places = [OUTSIDE, FIRST_SLOT, (400, 190), (830, 190), (1100, 300), (450, 600)]
+    texts = [text_t, item("Doom Loop Ruby", None).raw, "hello", ""]
+    w.screen = merchant
+    for _ in range(60):
+        do = chance.choice(("read", "other", "click", "copy", "copy", "mouse", "mouse", "game", "screen", "again"))
+        w.later(chance.choice((0.01, 0.2, 1, 30)))
+        if do == "read":
+            presses += 1
+            w.c.key(chance.choice(("record_tab", "record_all", "check")))
+        elif do == "other":
+            w.c.key(chance.choice(("prices", "overlay")))
+        elif do == "click":
+            w.c.click(chance.choice(("record_tab", "record_all", "check", "prices", "overlay")))
+        elif do == "copy":
+            copies, text = copies + 1, chance.choice(texts)
+            for _ in range(chance.randint(1, 4)):  # Windows repeats its notice
+                w.c.clipboard_changed(lambda text=text: reads.append(1) or text)
+                w.later(0.02)
+        elif do == "mouse":
+            w.mouse = chance.choice(places)
+            w.c.mouse_tick()
+        elif do == "game":
+            w.game = chance.choice((GAME, GAME, None))
+            w.c.game_tick()
+        elif do == "screen":
+            w.screen = chance.choice((both, merchant, history))
+        else:
+            w.c.calibrate_again()
+        assert w.captures <= presses and len(reads) <= copies
+        assert w.c.health.problem is None
+    assert Store(w.store.path).data.items == w.store.data.items
