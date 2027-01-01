@@ -16,6 +16,9 @@ merchant. The app only looks, it never clicks or types.
 
 ### 3. Record a tab with few items
 - [ ] Open the tab, mouse off the items, press **F10**. Every item has a red frame that fits exactly. Empty slots have none.
+- [ ] Open a tab with large weapons and staves, press **F10**. Each has one frame around the whole item.
+- [ ] Click a tab and press **F10** with the mouse still on its name. The red frames stay.
+- [ ] Open the game's tab list beside the grid, move the mouse over another tab in it. The bar says `Paused`.
 - [ ] Point at a red item, press **Ctrl+C**. It turns green.
 - [ ] Copy the rest. The bar shows the tab as complete and names what is left.
 - [ ] Press **F8** in the same tab. Everything is red again. Click the lit button on the bar to stop.
@@ -36,6 +39,6 @@ merchant. The app only looks, it never clicks or types.
 - [ ] Right-click the icon → **Quit**, start again. Tabs, prices and sales are still there.
 
 ### Something is wrong?
-Write down the step, the text on the bar and the key you pressed. Then quit the app, run
+Write down the time, the step, the text on the bar and the key you pressed. **Help** → `Last key` also says why a tab was not read. Then quit the app, run
 `.venv\Scripts\python -m ledger.check` in this folder and press **F7** on the same screen. The pictures in `check-output`
 show what the app read. They show your whole game screen, so look at them before you share them.

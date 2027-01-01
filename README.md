@@ -57,6 +57,7 @@ The app's **Home** page shows your next step all the time.
 1. 🕐 **Set the starting point.** In the game, open **Sales History**, scroll to the top and press **F7**.
    Everything listed now counts as old.
 2. 🔴 **Record a tab.** Open a merchant tab, move the mouse off the items and press **F10**. Every item turns red.
+   The mouse may stay on the name of the tab you just opened.
 3. 🟢 **Copy the items.** Point at a red item and press **Ctrl+C**. It turns green. Do this until no red is left.
 4. ➡️ **Go on.** Open the next tab and press **F10** again, until the app says that all tabs are recorded.
 
@@ -73,7 +74,8 @@ The app's **Home** page shows your next step all the time.
 4. 🔍 Open each merchant tab and press **F7** once. Empty slots show what was there and its price.
 5. 🔄 Added items or changed prices? Press **F8** in that tab and copy the red items again.
 
-> ⚠️ After switching tabs, always press the key again. The app cannot see that another tab is open.
+> ⚠️ After switching tabs, always press the key again. The app cannot see that another tab is open. It pauses when the mouse
+> touches another tab name, above the grid or in the game's tab list beside it.
 
 ---
 

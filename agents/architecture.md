@@ -22,7 +22,7 @@ Sales are always settled before the merchant tab is recorded. Ctrl+C goes `__mai
 | `app.py` | `Controller`: the only place that joins reading, deciding and showing. `Health` feeds the Help page |
 | `win.py` | The only file with ctypes: front window, capture, mouse position, hotkeys |
 | `ocr.py` | Windows OCR in its own thread. `ReadError`, `PanelNotOpen` |
-| `tabs.py` | Merchant grid, tab names, item icons |
+| `tabs.py` | Merchant grid, tab names, the game's tab list, item icons |
 | `history.py` | Sales History rows, scrollbar, hover popup |
 | `items.py` | Copied item text to `Item`, prices, `canonical` text |
 | `layout.py` | Calibration and all coordinate conversion, places of bar and price list |
@@ -61,7 +61,9 @@ Times have a time zone. Amounts are `Decimal`. Loading checks version, tab names
 - **Solo and guild:** an equal item in the other group is never taken for a moved one. Both stay candidates.
 - **Intake:** a page is accepted only if its place among the stored rows is certain. Three rows of overlap (`OVERLAP`). Rows that may
   already be known wait for the next page.
-- **Recorder:** pause it whenever the open tab may have changed (mouse on the tab names, lost calibration, window size, overlay off).
+- **Recorder:** pause it whenever the open tab may have changed (mouse on another tab's name in the strip or
+  in the game's tab list, on a scroll arrow, lost calibration, window size, overlay off). The open tab's own name does not count.
+- **Refused readings** raise `ReadError` with a fixed text. It goes to the bar, the Help page and the log, so never put item text in it.
 - **Errors in Qt slots** must end in `Controller.failed`, which logs only the type and place of an error.
 - **Game text is shown as plain text** (`Qt.TextFormat.PlainText`), never as HTML.
 - **Settings:** the same `Settings` object is shared by all parts, so change it in place.

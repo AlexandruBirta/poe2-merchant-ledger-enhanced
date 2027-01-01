@@ -12,6 +12,7 @@ tested with screenshots, so reports from real use matter most.
 2. **Iteration 1:** record with Ctrl+C, read Sales History by OCR, pair by name and price, settle the rest with the hover popup.
 3. **Second review:** tolerance for misread rows, removed tabs, damaged files, new window with a sidebar.
 4. **Final review:** equal offers in one tab, polished window, unused code removed, short README.
+5. **First real use (1.0.1, 1.0.2):** large weapons and staves, the first F10 after changing the tab, the game's tab list.
 
 Wishes of the owner that shaped it: red until copied, then green; each new recording starts red; success only when all items are green;
 works without setup for 2560x1440; default look that can be changed; everything as simple as possible.
@@ -49,6 +50,6 @@ works without setup for 2560x1440; default look that can be changed; everything 
 
 ## Open
 
-- [ ] The owner's hand test with `TODO.md`, then fix the readers with the new pictures as tests
+- [ ] The rest of the owner's hand test with `TODO.md`, then fix the readers with the new pictures as tests
 - [ ] Update Pillow to 13.1.0 and Qt to 6.12.2 when they are out
 - [ ] Split `Intake._accept`, the hardest function to follow, without changing what it does
