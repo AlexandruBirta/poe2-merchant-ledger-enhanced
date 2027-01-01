@@ -135,9 +135,12 @@ In the price list, `sold?` means the slot became empty, but no sale was found ye
 
 ## ⚠️ Good to know
 
+- 🕳️ **No sales yet?** The starting point needs at least one sale in the list. Set it after your first one.
 - 📝 **An item that was never recorded cannot be labelled.** If it has the same name and price as a recorded one, the label can even
   be wrong. Record new items, or hover over the row to be sure.
 - 👯 **Identical items** (same name, price and stats) in a solo *and* a guild tab cannot be told apart by anyone.
+  The app then says `HOVER` or `UNKNOWN`. The same happens if you move an item between solo and guild and it sells before the
+  next full check.
 - 💱 **Changed a price?** Record the tab again. The app only knows prices you copied.
 - 🔂 **Nine or more equal sales in a row** (same name and price) can be more than one screen shows. The app then may not finish the
   check. It says so instead of guessing.
@@ -152,6 +155,7 @@ In the price list, `sold?` means the slot became empty, but no sale was found ye
 - 💾 Everything is stored in one folder on your PC: `%LOCALAPPDATA%\PoE2MerchantLedgerEnhanced`
   - `data.json` and its backup: tabs, items, sales
   - `settings.json`: your settings
+  - `data-damaged.json`: only if a data file could not be read. The app then used its older copy and told you
   - `ledger.log`: errors and results, without item names or prices
 - 📸 Screen pictures are used in memory and never saved. Only the separate test tool below saves pictures.
 - 📋 The clipboard is read only when you press Ctrl+C while a recording or check is running and the game is in front.
@@ -170,6 +174,8 @@ The app is built to follow [GGG's rules for third-party apps](https://www.pathof
 | Do not interact with the game or its files | ✅ It does not open the game's memory, files or network traffic |
 | The user knows what is done with the data | ✅ The Home page says what is read. Nothing leaves your PC |
 | No commercial use, no look of an official product | ✅ Free, with the notice below |
+
+If another program copies an item text while you record, the app reads that too, once.
 
 Between key presses the app only looks at the title and place of the window in front and at the mouse position. Automatic
 tests check these points.
@@ -198,6 +204,8 @@ Open the app's window → **Help**. Each line with a ✗ says what to do.
 | `Could not tell these rows apart` | Scroll a little so that different items are visible, then press F7 again |
 | Renamed or deleted a merchant tab | Window → **Items** → choose the old name → **This tab does not exist any more** |
 | `Rows were skipped` | Scroll up until about 3 rows you have already read are visible |
+| `The list was scrolled` | Press F7 with the mouse beside the list, then hover over the row and press F7 again |
+| `A recording is running` | Go on with the key shown, or click the lit button on the bar to stop |
 | Ctrl+C does not turn an item green | Keep the mouse still on the item. The bar shows the reason |
 | `Modifier details are missing` | Try Ctrl+Alt+C |
 | The frames do not fit | Window → **Help** → **Calibrate again** |

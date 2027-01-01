@@ -390,3 +390,53 @@ def test_two_dimmed_items_are_noticed(store, rec):
     with pytest.raises(ReadError, match="Highlight Items"):
         rec.press(reading("Solo 7", *(dimmed(c, 0.4) if c.col < 2 else c for c in cells)), at(5))
     assert all(i.state == "present" for i in store.data.items)
+
+
+# Small conditions that decide what counts as seen, sold or moved
+
+
+def test_seen_again_is_remembered(store, rec):
+    record(rec, "Guild 3", (cell(0), A))
+    rec.press(reading("Guild 3", cell(0)), at(30))
+    assert store.data.items[0].last_seen == at(30) and store.data.tabs[0].checked_at == at(30)
+
+
+def test_skipped_tab_that_is_opened_exists(store, rec):
+    record(rec, "Guild 3", (cell(0), A))
+    store.data.tabs[0].skipped = True
+    rec.press(reading("Guild 3", cell(0)), at(5))
+    assert not store.data.tabs[0].skipped
+
+
+def test_other_light_is_compared_within_the_tab_only(store, rec):
+    """Equal places of other tabs and sold items say nothing about this tab."""
+    cells = [cell(n, shade=60 + 25 * n) for n in range(5)]
+    record(rec, "Solo 7", *((c, item(f"Glyph Scar{c.col} Sapphire")) for c in cells))
+    darker = [dimmed(c, 0.5) for c in cells]
+    assert len(rec.press(reading("Solo 8", *darker), at(5)).red) == 5
+    for stored in store.data.items:
+        stored.state = "sold"
+    assert len(rec.press(reading("Solo 7", *darker), at(6)).red) == 5
+
+
+def test_sold_marks_belong_to_their_tab(store, rec):
+    full(store)
+    record(rec, "Guild 3", (cell(0), A))
+    rec.press(reading("Guild 3"), at(20))
+    assert rec.press(reading("Guild 4"), at(21)).sold == ()
+
+
+def test_one_move_explains_one_missing_item(store, rec):
+    """Two equal items left, one equal item appeared: the other one may have been sold."""
+    full(store)
+    rec.press(reading("Guild 3", cell(0), cell(1)), at(0))
+    for col in (0, 1, 1):
+        rec.copy(A, (col, 0), True)
+    record(rec, "Guild 1", (cell(4), A), minute=10)
+    rec.press(reading("Guild 3"), at(20))
+    assert sorted(states(store)) == [(A.name, "Guild 1", "present"), (A.name, "Guild 3", "gone")]
+
+
+def test_mouse_below_an_item_is_not_on_it(store, rec):
+    rec.press(reading("Guild 3", cell(0)), at(0))
+    assert "hold the mouse over an item" in rec.copy(A, (0, 1), True).message

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -410,3 +411,57 @@ def test_cut_name_read_without_its_dots(w, labels):
     w.item("G1", name="Cheetahs Greaves of Titanium Skin")
     w.sale(name="Cheetahs Greaves of Titanium", cut=True)
     labels("Guild 1")
+
+
+# Small conditions that decide about a right or wrong label
+
+
+def test_longer_name_is_another_item_unless_the_row_is_cut(w, labels):
+    w.item("G1", name="Glyph Scar Sapphire Ring")
+    w.sale(name="Glyph Scar Sapphire")
+    labels("UNKNOWN")
+
+
+def test_proven_item_is_not_given_to_a_second_hover(w):
+    w.item("G1")
+    first, second = w.sale(minute=10), w.sale(minute=11)
+    assert w.hover(first).confirmed
+    popup = Popup(second.name, ("12% increased Life",), ("12% increased Life",))
+    assert match_popup(second, popup, w.store.data.items, w.store.data.sales).label == "UNKNOWN"
+    assert match_popup(first, popup, w.store.data.items, w.store.data.sales).label == "Guild 1"  # again the same row
+
+
+def test_old_sales_are_no_rivals(w, labels):
+    w.item("G1")
+    w.sale(baseline=True)
+    w.sale()
+    labels("HOVER", "Guild 1")
+
+
+def test_sold_item_of_another_sale_is_no_candidate(w, labels):
+    w.item("G1", state="sold")
+    w.sale()
+    labels("UNKNOWN")
+
+
+def test_released_item_keeps_the_time_it_was_last_seen(w):
+    """Without a time it could never be cleared as not sold."""
+    wrong = w.item("G1", stat="1% increased Life")
+    w.item("S5", price="99 chaos")
+    sale = w.sale()
+    w.settle()
+    w.store.data.items.append(replace(wrong, id=90, state="present", item=item("Other Thing Ring")))
+    assert wrong.state == "sold" and w.hover(sale).label == "Solo 5"
+    assert wrong.state == "gone" and wrong.gone_at == wrong.last_seen
+
+
+def test_released_item_returns_if_only_another_tab_uses_its_place(w):
+    wrong = w.item("G1", stat="1% increased Life")
+    other = w.item("S5", price="99 chaos")
+    sale = w.sale()
+    w.settle()
+    w.store.data.items.append(
+        replace(wrong, id=90, tab_id=other.tab_id, state="present", item=item("Other Thing Ring"))
+    )
+    w.hover(sale)
+    assert wrong.state == "present" and wrong.gone_at is None

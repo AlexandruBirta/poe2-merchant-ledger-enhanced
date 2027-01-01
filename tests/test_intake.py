@@ -440,3 +440,27 @@ def test_any_player_with_misreadings_keeps_the_true_list(tmp_path, seed):
             sales = [number, *sales]
         if chance.random() < 0.3:
             intake = Intake(store)
+
+
+# Small conditions that decide what is new and when a check is complete
+
+
+def test_new_sales_are_counted_for_each_check(intake, store):
+    intake.add(page(newest_first(40)), at(0))
+    assert intake.add(page(newest_first(42)), at(1)).new_count == 2
+    assert intake.add(page(newest_first(45)), at(2)).new_count == 3
+
+
+def test_start_again_needs_the_top(intake, store):
+    intake.add(page(newest_first(40)), at(0))
+    intake.start_again(at(1))
+    assert intake.add(page(newest_first(50), 5), at(2)).status == "not_top"
+
+
+def test_end_of_the_list_without_its_last_rows_keeps_the_gap(intake, store):
+    """The page shows the end, but between it and the sales read before something is missing."""
+    intake.add(page(newest_first(40)), at(0))
+    sales = newest_first(90)
+    intake.add(page(sales), at(1))
+    result = intake.add(page(sales, 60), at(1))
+    assert result.status == "skipped" and store.data.sales[10].gap_below

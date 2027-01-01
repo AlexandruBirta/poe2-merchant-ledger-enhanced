@@ -50,8 +50,25 @@ Where the app differs from the plan, why, and what it costs if the decision is w
 
 - The window has a sidebar with Home, Items, Sales, Settings and Help instead of tabs. Home names the next step
 - Further clipboard notices within 150 ms after the last handled one are ignored without reading the clipboard — GGG allows one reading per key press, and Windows often sends several notices for one Ctrl+C — cost: a second Ctrl+C within that time does not count
+- A fresh reviewer found two critical and ten important problems. All are fixed, each with a test that failed before:
+  - one misread row could store sales twice and block later checks: rows are now compared with tolerance, and rows that could be known already wait for the next page
+  - a removed tab lost items that had already sold: they stay candidates until the next full check
+  - lists with one or two known sales are aligned at their end
+  - hovering after scrolling could settle another sale: the scrollbar is compared, and nothing is settled if it moved. If a popup hides the whole handle, scrolling cannot be noticed
+  - equal items in solo and guild tabs: both stay candidates — cost: an item moved between the groups and sold before the next full check ends as UNKNOWN
+  - a misread popup no longer puts the right item aside for good
+  - one Ctrl+C is read once, copied text is never drawn as HTML, an unfinished recording is shown after a restart
+  - damaged files: the older copy is used with a message, the unreadable file is kept, and any start error is shown
 - All eight small problems known after the first review are fixed, each with a test
 - Python 3.14 is preferred, 3.12 still works — python.org has made no Windows installers for 3.12 since 3.12.10 (April 2025). All tests ran on 3.14.11 and 3.12.3
+
+### Left as they are
+
+- if the PC clock is set back during a recording, copied items stay red until the recording is started again
+- "Mark as not sold" cannot be undone. Recording the tab again brings an item back
+- with about 5,000 items a copy takes about half a second to save
+- any window titled exactly "Path of Exile 2" counts as the game
+- with an empty Sales History no starting point can be set
 
 ### Security of the packages, checked on 1 January 2027
 
