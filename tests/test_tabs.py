@@ -273,3 +273,16 @@ def test_any_arrangement_of_real_items(request, img_grey_robe, seed):
                 expected.append((col, row, w, h))
                 screen.paste(picture, (21 + col * 70 + skip_x, 214 + row * 70 + skip_y))
         assert sorted(shapes(read_grid(screen))) == sorted(expected)
+
+
+def test_art_on_both_sides_of_the_line_is_no_handle(img_weapons):
+    """Four items meet at one corner, and their art ends right beside the line between them without covering it."""
+    plain = img_weapons.crop((23 + 70, 216 + 140, 23 + 140, 216 + 210))
+    four = [(8, 7), (9, 7), (8, 8), (9, 8)]
+    for col, row in four:
+        img_weapons.paste(plain, (23 + col * 70, 216 + row * 70))
+    x, y = 23 + 9 * 70, 216 + 8 * 70
+    for rows in ((y - 20, y - 3), (y + 2, y + 20)):
+        for columns in ((x - 5, x - 3), (x + 1, x + 2)):
+            ImageDraw.Draw(img_weapons).rectangle((columns[0], rows[0], columns[1], rows[1]), fill=(110, 90, 70))
+    assert {(col, row, 1, 1) for col, row in four} <= set(shapes(read_grid(img_weapons)))

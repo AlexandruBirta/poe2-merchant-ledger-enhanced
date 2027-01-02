@@ -46,14 +46,18 @@ class Flow:
 
     def make_way(self, mode: str | None) -> View | None:
         """The latest key counts: a recording that another key started ends. Record all only widens Record tab."""
-        return self.stop() if self.mode and mode not in (self.mode, "all") else None
+        if self.mode is None or mode == self.mode:
+            return None
+        if mode != "all":
+            return self.stop()
+        self.store.data.round.mode = mode
+        self.store.save()
+        return None
 
     def record(self, mode: str, reading: TabReading, now: datetime) -> View:
         """Start a full recording, or continue the running one."""
         self.recorder.refuse_other_light(reading)
-        if self.store.data.round:
-            self.store.data.round.mode = mode
-        else:
+        if self.store.data.round is None:
             self.store.data.round = Round(mode, now)
         self._strip = reading.strip
         return self._show(self.recorder.press(reading, now))

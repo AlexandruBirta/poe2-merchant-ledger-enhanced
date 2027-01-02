@@ -12,7 +12,7 @@ from helpers import at, cell, item, reading
 from test_recording import places
 
 from ledger.flow import Flow
-from ledger.home import earnings
+from ledger.home import earnings, next_step
 from ledger.items import canonical
 from ledger.matching import HOVER, apply, finish_check, match_sales
 from ledger.payout import open_payout
@@ -59,6 +59,8 @@ class Shop:
         ended = self.flow.make_way(MODES[key])
         self.view = ended or self.view
         if refused:
+            if self.flow.recorder.active:
+                self.view = self.flow.leave_grid()
             return self.view
         slots = self.tabs[self.open]
         picture = reading(self.open, *(cell(c, shade=s) for c, (s, _) in sorted(slots.items())), strip=tuple(self.tabs))
@@ -382,11 +384,15 @@ def test_refused_key_still_ends_the_other_recording(shop, running, pressed):
 
 
 @pytest.mark.parametrize("running,pressed", [("F8", "F8"), ("F10", "F10"), ("F8", "F10")])
-def test_refused_key_that_would_go_on_ends_nothing(shop, running, pressed):
-    shop.put("Solo 1", 0, A)
-    shop.key(running), shop.key(pressed, refused=True)
-    assert shop.flow.mode == MODES[running]
-    assert not shop.copy(0).red and len(shop.entries()) == 1
+def test_refused_key_that_goes_on_loses_nothing(shop, running, pressed):
+    """The recording waits for the next key. The latest key still decides which one it is."""
+    shop.put("Solo 1", 0, A), shop.put("Solo 1", 1, B, 90)
+    shop.key(running), shop.copy(0), shop.key(pressed, refused=True)
+    assert shop.flow.mode == MODES[pressed] == Store(shop.path).data.round.mode
+    shop.copy(1)
+    assert len(shop.entries()) == 1
+    shop.key(pressed)
+    assert (green(shop), red(shop)) == ([0], [1])
 
 
 def test_f7_finishes_what_an_interrupted_f10_left(shop):
@@ -436,6 +442,50 @@ def test_copy_in_another_tab_is_never_recorded_for_the_first(shop):
         assert shop.entries() == []
 
 
+# Found by an adversarial review
+
+
+def test_lookalikes_that_traded_places_get_no_wrong_label(shop):
+    """A cancelled F8 found one of them in the other's slot, so the other slot cannot hold it too."""
+    shop.put("Solo 2", 0, item(A.name, stat="9% Mana")), shop.put("Solo 1", 0, A), shop.put("Solo 1", 1, B)
+    shop.record("Solo 2", "Solo 1")
+    shop.tabs["Solo 1"] = {0: (10, B), 1: (10, A)}
+    shop.key("F8"), shop.copy(0), shop.key("F7")
+    assert red(shop) == [1]
+    shop.copy(1)
+    assert red(shop) == [] and len(shop.entries("Solo 1")) == 2
+    shop.check_sales()
+    shop.sell("Solo 1", 1)
+    assert shop.check_sales() == [HOVER]
+
+
+@pytest.mark.parametrize("again", ["F8", "price"])
+def test_identical_items_in_two_tabs_are_not_taken_for_a_move(shop, again):
+    """Both were seen in their tabs, so the one that left was sold."""
+    shop.put("Guild 1", 0, A), shop.put("Guild 2", 0, A)
+    shop.record("Guild 1", "Guild 2")
+    shop.key("F7", "Guild 1")
+    if again == "F8":
+        shop.record("Guild 2")
+    else:
+        for price in ("11 chaos", "10 chaos"):
+            shop.put("Guild 2", 0, thing(1, price)), shop.key("F7", "Guild 2"), shop.copy(0)
+    shop.sell("Guild 1", 0)
+    shop.key("F7", "Guild 1")
+    assert "1 item gone" in shop.view.message and shop.check_sales() == [HOVER]
+
+
+def test_cancelled_f8_sends_nobody_through_the_whole_tab_again(shop):
+    shop.put("Solo 1", 0, A), shop.put("Solo 1", 1, B, 90), shop.put("Solo 2", 0, C)
+    shop.record("Solo 2", "Solo 1")
+    shop.sell("Solo 1", 1)
+    shop.key("F8"), shop.check_sales()
+    step = next_step(shop.store.data, {"check": "F7", "record_tab": "F8", "record_all": "F10"})
+    assert "press F7 and copy each red item" in step.text
+    shop.key("F7")
+    assert incomplete_tabs(shop.store.data) == []
+
+
 # Random players
 
 
@@ -468,7 +518,8 @@ class Player:
         self.pressed = self.pressed if refused else self.shop.minute
         mode, slots = self.shop.flow.mode, self.shop.tabs[self.shop.open]
         if refused:
-            assert mode == (before if before == MODES[key] or (before and key == "F10") else None)
+            goes_on = before and (before == MODES[key] or key == "F10")
+            assert mode == (MODES[key] if goes_on else None) and not self.shop.flow.recorder.active
             return
         assert mode in (MODES[key], None)
         assert sorted(red(self.shop) + green(self.shop)) == sorted(slots)

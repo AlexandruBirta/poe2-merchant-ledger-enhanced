@@ -126,6 +126,7 @@ The keys work only while the game is in front. Change them in **Settings**: clic
 
 - 🥇 **The latest key counts.** **F7** or **F8** ends a recording that another key started. Everything copied is kept, and **F7** then
   shows only new items in red. **F10** during **F8** goes on with that tab and adds the others. **F11** and **F3** end nothing.
+  If a key is refused, for example with `Move the mouse off the grid`, copies count again after the next key press that works.
 - 🔁 **Key already used by another button?** The two swap their keys.
 - 🔴 **Key used by another program?** The field says so. Choose another one.
 - ↩️ **Reset keys** brings back the keys in the table above.
@@ -181,6 +182,8 @@ was found yet. Did you take the item out yourself? Choose **Mark as not sold**.
 - 👯 **Identical items** (same name, price and stats) in a solo *and* a guild tab cannot be told apart by anyone. The app
   then says `HOVER` or `UNKNOWN`. The same happens if you move an item between solo and guild and it sells before the next
   full check.
+- 🪞 **Identical items in two tabs of the same kind**, for example Guild 1 and Guild 2: the sale can get the name of the other tab if
+  the first tab was not checked in between. Solo or guild is still right.
 - 💱 **A changed price** is only known after you copy the item again.
 - 🔂 **Nine or more equal sales in a row** (same name and price) can be more than one screen shows. The check may then not
   finish. The app says so.

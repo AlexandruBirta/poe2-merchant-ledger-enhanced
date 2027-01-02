@@ -67,7 +67,7 @@ Times have a time zone. Amounts are `Decimal`. Loading checks version, tab names
 - **Solo and guild:** an equal item in the other group is never taken for a moved one. Both stay candidates.
 - **Intake:** a page is accepted only if its place among the stored rows is certain. Three rows of overlap (`OVERLAP`). Rows that may
   already be known wait for the next page.
-- **Recorder:** pause it whenever the open tab may have changed (mouse on another tab's name in the strip or
+- **Recorder:** pause it after every refused reading, and whenever the open tab may have changed (mouse on another tab's name in the strip or
   in the game's tab list, on a scroll arrow, lost calibration, window size, overlay off). The open tab's own name does not count.
 - **Refused readings** raise `ReadError` with a fixed text. It goes to the bar, the Help page and the log, so never put item text in it.
 - **New price after a check:** accepted only if the copied text equals the recorded item in everything but the price, and has a price.

@@ -186,7 +186,7 @@ class Recorder:
         """The item is no longer here: assumed sold, unless it was already recorded in its new place."""
         for other in self.store.data.items:
             if other is not stored and other.state == "present" and other.new_here and _moved(stored, other):
-                if other.recorded_at > stored.last_seen:
+                if other.listed_at and other.listed_at > stored.last_seen:  # if both were seen, neither moved
                     other.new_here, other.listed_at = False, stored.listed_at
                     self.store.data.items.remove(stored)
                     return False
@@ -232,9 +232,16 @@ class Recorder:
                 break
 
     def _is_green(self, stored: StoredItem) -> bool:
-        """Only a running recording asks for every item again."""
-        since = self._tab.recorded_at if self.store.data.round else None
-        return stored.item is not None and (since is None or stored.recorded_at >= since)
+        """Only a running recording asks for every item again.
+
+        After a cancelled one, an item it found in another slot is asked for too: it may have moved there, and
+        something that looks the same may be in its old slot.
+        """
+        since = self._tab.recorded_at
+        if stored.item is None or since is None or stored.recorded_at >= since:
+            return stored.item is not None
+        newer = (i for i in self._present() if i.item and i.recorded_at >= since)
+        return self.store.data.round is None and all(i.item.raw != stored.item.raw for i in newer)
 
     def _is_twin(self, item: Item, stored: StoredItem) -> bool:
         if stored.item and stored.item.raw == item.raw and self._is_green(stored):

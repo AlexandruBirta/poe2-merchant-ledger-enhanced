@@ -64,7 +64,7 @@ Where the app differs from the plan, why, and what it costs if the decision is w
 
 ### Left as they are
 
-- if the PC clock is set back during a recording, copied items stay red until the recording is started again
+- if the PC clock is set back during a recording, copied items stay red, also in a new recording, until the clock has passed the old time. F7 shows them green
 - "Mark as not sold" cannot be undone. Recording the tab again brings an item back
 - with about 5,000 items a copy takes about half a second to save
 - any window titled exactly "Path of Exile 2" counts as the game
@@ -150,3 +150,10 @@ Left as they are:
 - F10 during F8 goes on with the tab and keeps its green items, because Record all includes it.
 - Without a running recording every item with details is green, also after a cancelled one. Before, F7 after a cancelled F8 still asked
   for the whole tab. Cost: items that F8 should have confirmed are no longer marked.
+- After a refused key no copy counts until a tab was read again, also if the same recording goes on. Before, a check or recording went on
+  in the background, and an item of the stash could be recorded for the tab. Cost: one more key press if the mouse was on the grid.
+- After a cancelled F8, one more case is red: an item whose text F8 found in another slot of that tab. It may have traded places with a
+  lookalike, and believing both slots gave a wrong tab label.
+- An item that left is a moved one only if its copy elsewhere was *first* recorded after it was last seen. Before, recording an identical
+  item again in another tab of the group hid a sale. Left: if the first tab was not looked at in between, a sale looks like a move.
+- Left: the "sold?" marks that F8 shows are gone if F7 cancels it. The price list still has them.

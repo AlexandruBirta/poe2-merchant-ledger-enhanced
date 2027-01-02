@@ -52,7 +52,7 @@ def next_step(data: Data, keys: dict[str, str]) -> Step:
     if missing:
         return Step(
             f"Record {_count(len(missing), 'tab')}",
-            f"Not complete: {_names(missing)}. Open it in the game, press {keys['record_tab']} and copy each red item.",
+            f"Not complete: {_names(missing)}. Open it in the game, press {keys['check']} and copy each red item.",
         )
     return Step(
         "You are all set",

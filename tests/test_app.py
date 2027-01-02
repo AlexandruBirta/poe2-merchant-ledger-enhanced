@@ -1129,3 +1129,43 @@ def test_no_key_counts_while_the_game_is_away(w, merchant):
     w.game = None
     w.key("check")
     assert w.c.flow.mode == "all" and w.captures == 1
+
+
+@pytest.mark.parametrize("first", KEYS)
+@pytest.mark.parametrize("second", KEYS)
+@pytest.mark.parametrize("why", ["mouse", "closed"])
+def test_no_copy_counts_after_a_refused_key(w, merchant, first, second, why):
+    """The stash opens where the merchant was, so its items must not be taken for those of the tab."""
+    w.key(first, few_items(merchant, 2))
+    if why == "mouse":
+        w.mouse = FIRST_SLOT
+    w.key(second, Image.new("RGB", (2560, 1440)) if why == "closed" else None)
+    assert w.view.red == w.view.green == ()
+    assert w.copy(item().raw, (0, 0)) == 0 and all(i.item is None for i in w.store.data.items)
+    assert lit(w) == ([second] if KEYS[second] and first != "check" and (first, second) != ("record_all", "record_tab")
+                      else [])  # fmt: skip
+
+
+def test_no_frames_stay_when_the_grid_was_lost(w, merchant):
+    w.key("record_all", merchant)
+    moved = Image.new("RGB", merchant.size)
+    moved.paste(merchant, (3, 0))
+    ImageDraw.Draw(moved).rectangle((300, 500, 700, 900), fill=(5, 5, 5))
+    w.key("record_all", moved)
+    w.key("check")
+    assert w.c.flow.mode is None and not (w.view and (w.view.red or w.view.bars))
+
+
+def test_key_ends_the_recording_even_if_the_picture_fails(w, merchant, monkeypatch):
+    w.key("record_tab", merchant)
+    monkeypatch.setattr(w.c, "_capture", lambda *_: (_ for _ in ()).throw(OSError()))
+    w.key("check")
+    assert w.c.flow.mode is None and lit(w) == [] and w.copy(item().raw, (0, 0)) == 0
+
+
+@pytest.mark.parametrize("action", ["record_tab", "record_all"])
+def test_no_copy_counts_after_a_click_on_stop(w, merchant, action):
+    w.key(action, merchant)
+    w.c.click(action)
+    assert w.c.flow.mode is None and lit(w) == []
+    assert w.copy(item().raw, (0, 0)) == 0 and not w.c.flow.recorder.active

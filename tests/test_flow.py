@@ -78,6 +78,7 @@ def test_current_on_another_tab_starts_there(flow, store):
 def test_switching_mode_keeps_green_items(flow):
     flow.record("current", tab("Solo 2", ONE, TWO), at(0))
     flow.copy(A, (0, 0), True)
+    flow.make_way("all")
     view = flow.record("all", tab("Solo 2", ONE, TWO), at(1))
     assert places(view.green) == [(0, 0)] and flow.mode == "all" and view.bars
 

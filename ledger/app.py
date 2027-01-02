@@ -309,11 +309,11 @@ class Controller(QObject):
         if game is None:
             return
         self._on = True
-        position = self._mouse(game)
-        picture = self._capture(game, (self.overlay, self.bar, self.prices))
         ended = self.flow.make_way(READ[action])
         if ended:
             self._show(ended)
+        position = self._mouse(game)
+        picture = self._capture(game, (self.overlay, self.bar, self.prices))
         problem = self._find_layout(picture)
         layout = self._layout or expected_layout(picture.width, picture.height)
         self._place_bar()
@@ -327,8 +327,8 @@ class Controller(QObject):
             refused = None if merchant else "Open a merchant tab first"
         except ReadError as error:
             merchant = refused = str(error)
-        if refused and self.flow.recorder.only_prices:
-            self._end_prices()
+        if refused:  # the stash opens at the same place, so no copy may count until a tab was read again
+            self._show(self.flow.leave_grid())
         self._close_covering_prices(game, history is not None, merchant is not None)
         if merchant is None and (history is None or READ[action]):
             merchant = "Open a merchant tab first" if READ[action] else "Open a merchant tab or Sales History"
@@ -504,8 +504,9 @@ class Controller(QObject):
     def _show(self, view: View, draw: bool = True) -> None:
         if self._bars_hidden:
             view = replace(view, bars=())
-        if draw and self._game and self._layout:
-            self.overlay.show_view(self._game, self._layout, view)
+        if draw and self._game:  # also without a layout, so that old frames go away
+            layout = self._layout or expected_layout(self._game.width, self._game.height)
+            self.overlay.show_view(self._game, layout, view)
         self._progress = len(view.green), len(view.green) + len(view.red), len(view.left)
         self._say(view.message)
         if self.flow.recorder.only_prices:

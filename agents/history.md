@@ -44,10 +44,13 @@ works without setup for 2560x1440; default look that can be changed; everything 
 | A sale that arrived while scrolling through equal sales was stored once too often (1.2.0, found with simulated players) | The scrollbar alone proves nothing for a few equal rows. Ask to scroll instead |
 | A tab with a grey robe was refused with "Move the mouse off the grid", wherever the mouse was (after 1.2.0) | Grey art can cover the coloured background. Look at what covers it, not only at how much is left |
 | A red item beside a blue one, with two others below, was refused with the same message (after 1.2.0) | Two refused tabs in one day: shuffle real items instead of waiting for the next picture |
+| After a refused key the check before it went on, and a stash item could be recorded for the tab (found in review after 1.2.0) | What a key replaces must end even if the key fails |
+| Recording one of two identical items again hid the sale of the other (found in review after 1.2.0) | "Recorded again" is not "appeared" |
 
 ## Known limits, left on purpose
 
 - A never recorded item with the same name and price as a recorded one can get a wrong label.
+- Identical items in two tabs of one group: if one sells before its tab was looked at again, its sale can get the other tab's name.
 - Equal items in solo and guild tabs cannot be told apart. The same holds if an item moved between them and sold before a full check.
 - Nine or more equal sales in a row may leave a check unfinished. The app says so.
 - Other sizes than 2560x1440 are scaled and refused if the result is unclear. They are not tested with real pictures.
