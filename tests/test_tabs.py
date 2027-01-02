@@ -119,6 +119,7 @@ def test_no_merchant():
 
 GUILD2 = [(col, 0, 2, 3) for col in range(0, 12, 2)] + [(col, 3, 2, 3) for col in range(2, 12, 2)]
 GUILD2 += [(col, 9, 1, 3) for col in range(5)]
+GUILD2_ROBE = [(col, row, 2, 3) for row in (0, 3) for col in range(0, 12, 2)] + [(col, 9, 1, 3) for col in range(6)]
 SOLO3 = [(col, 0, 2, 3) for col in range(0, 12, 2)] + [(col, 3, 2, 3) for col in range(0, 8, 2)]
 
 
@@ -131,6 +132,19 @@ def test_large_items_with_empty_corners(image, name, expected, request):
     """The game draws its grid over every item, so a corner without art looks like a slot of its own."""
     found = read_tab(request.getfixturevalue(image))
     assert (found.name, shapes(found.items)) == (name, expected)
+
+
+def test_grey_art_that_hides_the_coloured_background(img_grey_robe):
+    """The robe in the lower right corner leaves only 37% of a slot's edge coloured. It is no popup."""
+    found = read_tab(img_grey_robe)
+    assert (found.name, shapes(found.items)) == ("Guild 2", GUILD2_ROBE)
+
+
+@pytest.mark.parametrize("place", [(500, 300), (700, 400), (100, 700), (-300, 250)])
+def test_popup_beside_or_over_grey_art_is_refused(img_grey_robe, img_d, place):
+    img_grey_robe.paste(img_d, place)
+    with pytest.raises(ReadError, match="Move the mouse off the grid"):
+        read_grid(img_grey_robe)
 
 
 def test_dark_staff_as_bright_as_the_grid_line(img_weapons):

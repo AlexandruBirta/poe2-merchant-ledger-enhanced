@@ -256,8 +256,10 @@ def _is_used(pixels: np.ndarray, col: int, row: int, empty: np.ndarray) -> bool:
     x, y = GRID_X + col * PITCH, GRID_Y + row * PITCH
     slot = pixels[y + 3 : y + 67, x + 3 : x + 67]
     edge = np.concatenate([part.reshape(-1, 3) for part in (slot[:3], slot[-3:], slot[:, :3], slot[:, -3:])])
-    coloured = (edge.max(axis=1) - edge.min(axis=1) >= 12).mean()
-    if coloured < 0.4:  # items stand on a coloured background, a popup does not
+    grey = edge.max(axis=1) - edge.min(axis=1) < 12
+    coloured, dark = 1 - grey.mean(), (grey & (edge.sum(axis=1) < 90)).mean()
+    # Items stand on a coloured background, a popup is dark grey. Grey art can hide the background, but is brighter.
+    if coloured < 0.2 or (coloured < 0.4 and dark > 0.5):
         raise ReadError(COVERED)
     return True
 

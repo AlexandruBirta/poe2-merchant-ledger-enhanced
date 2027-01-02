@@ -52,6 +52,11 @@ def img_weapons():
 
 
 @pytest.fixture
+def img_grey_robe():
+    return _image("merchant-guild2-grey-robe.png")
+
+
+@pytest.fixture
 def img_armours():
     return _image("merchant-solo3-weapons.png")
 

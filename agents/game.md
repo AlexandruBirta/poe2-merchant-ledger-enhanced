@@ -9,7 +9,8 @@ at the top of `tabs.py`, `history.py` and `layout.py`. Measure again before you 
 - The grid border is green for solo tabs and purple for guild tabs. Tab names must be `Solo #` or `Guild #`, numbers rising from left
   to right. The owner named the tabs this way for this app.
 - Empty slots all look the same (difference below 1.5). Items stand on a coloured background, a popup does not. That is how a covered
-  grid is refused.
+  grid is refused. Grey art can hide that background: a robe left 37% of a slot's edge coloured, but only 44% was dark grey. So a slot
+  with 20 to 40% colour is refused only if more than half of its edge is dark grey. Simulated popups gave no more wrong readings.
 - The game draws its grid lines over **every** slot, also inside one big item. An unbroken line therefore proves nothing. Only art that
   crosses a line joins two slots (`BORDER_MIN` 0.92, `CROSSING_MIN` 4), and items are always rectangles, which adds corners without art.
 - A dark staff is as bright as the line and does not break it, so the reader also looks for art on both sides of a line across. Not for
