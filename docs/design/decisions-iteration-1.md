@@ -141,3 +141,12 @@ Left as they are:
   Ctrl+C on the same item within 1.1 seconds is ignored, because it cannot be told from a held key.
 - Equal sales are counted by the scrollbar only if there are too many for one page. Otherwise the app asks to scroll a little, because a
   sale that arrives meanwhile moves the list by one row. Cost: one more key press now and then.
+
+## After 1.2.0: the latest key counts
+
+- The owner's wish: a key ends what another key started, also if its own reading is then refused. Before, F7 was refused during a
+  recording, and F8 on a finished tab left Record all running (replaces that final ruling above). Cost: pressing F10 after F7 or F8 starts
+  a new full recording. To finish the tabs that are left, F7 in each of them is enough.
+- F10 during F8 goes on with the tab and keeps its green items, because Record all includes it.
+- Without a running recording every item with details is green, also after a cancelled one. Before, F7 after a cancelled F8 still asked
+  for the whole tab. Cost: items that F8 should have confirmed are no longer marked.

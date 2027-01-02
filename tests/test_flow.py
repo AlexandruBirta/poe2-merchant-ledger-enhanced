@@ -56,13 +56,6 @@ def test_quick_check_without_new_items_ends_at_once(flow):
     assert not flow.check(tab("Solo 2", ONE), at(5)).running
 
 
-def test_check_leaves_running_round_alone(flow):
-    before = flow.record("current", tab("Solo 2", ONE, TWO), at(0))
-    view = flow.check(tab("Solo 2", ONE, TWO), at(1))
-    assert "F8" in view.message and (view.red, view.green) == (before.red, before.green)
-    assert flow.copy(A, (0, 0), True).green
-
-
 def test_record_again_continues(flow):
     flow.record("current", tab("Solo 2", ONE, TWO), at(0))
     flow.copy(A, (0, 0), True)
@@ -169,31 +162,6 @@ def test_round_survives_restart(flow, store):
     assert states(view) == ["done", "current", "todo"]
 
 
-def test_check_in_another_tab_pauses_the_recording(flow, store):
-    flow.record("current", tab("Solo 2", ONE, TWO), at(0))
-    view = flow.check(tab("Solo 3", ONE), at(1))
-    assert view.red == () and "F8" in view.message and flow.mode == "current"
-    flow.copy(A, (0, 0), True)
-    assert all(i.item is None for i in store.data.items)
-
-
-def test_check_while_paused_shows_no_old_frames(flow):
-    flow.record("current", tab("Solo 2", ONE, TWO), at(0))
-    flow.recorder.pause()
-    assert flow.check(tab("Solo 2", ONE, TWO), at(1)).red == ()
-
-
-def test_record_tab_inside_a_round_repeats_a_finished_tab(flow, store):
-    finish(flow, "Solo 2", 0)
-    view = flow.record("current", tab("Solo 2", ONE), at(5))
-    assert places(view.red) == [(0, 0)] and flow.mode == "all"
-    assert flow.record("current", tab("Solo 2", ONE), at(6)).red  # continues, starts nothing new
-    flow.copy(A, (0, 0), True)
-    view = finish(flow, "Solo 3", 7)
-    assert view.running and "Solo 2" not in view.left and "Guild 1" in view.left
-    assert not finish(flow, "Guild 1", 8).left or flow.mode == "all"
-
-
 def test_removed_tab_is_forgotten(flow, store):
     finish(flow, "Solo 2", 0)
     sold = store.data.items[0]
@@ -263,3 +231,45 @@ def test_copy_that_cannot_count_is_refused_before_it_is_read(flow, cell_, steady
     flow.record("current", tab("Solo 2", ONE), at(0))
     assert why in flow.refuse_copy(cell_, steady).message
     assert flow.refuse_copy((0, 0), True) is None
+
+
+# The latest key counts
+
+
+@pytest.mark.parametrize("mode", ["current", "all"])
+def test_check_ends_a_recording(flow, store, mode):
+    """What was known before the recording is green again, only new items are red."""
+    finish(flow, "Solo 2", 0)
+    flow.stop()
+    flow.record(mode, tab("Solo 2", ONE), at(5))
+    flow.make_way(None)
+    view = flow.check(tab("Solo 2", ONE, TWO), at(6))
+    assert flow.mode is None and Store(store.path).data.round is None
+    assert (places(view.green), places(view.red), view.bars, view.left) == ([(0, 0)], [(1, 0)], (), ())
+    assert not flow.copy(B, (1, 0), True).red and store.data.tabs[0].complete
+
+
+def test_items_never_copied_stay_red_after_a_cancelled_recording(flow):
+    flow.record("current", tab("Solo 2", ONE, TWO), at(0))
+    flow.copy(A, (0, 0), True)
+    flow.make_way(None)
+    view = flow.check(tab("Solo 2", ONE, TWO), at(1))
+    assert (places(view.green), places(view.red)) == ([(0, 0)], [(1, 0)])
+
+
+def test_record_tab_ends_record_all(flow):
+    """Also a tab that was finished a moment ago is recorded again, and after it nothing is left to do."""
+    finish(flow, "Solo 2", 0)
+    flow.make_way("current")
+    view = flow.record("current", tab("Solo 2", ONE), at(5))
+    assert (flow.mode, places(view.red), view.bars, view.left) == ("current", [(0, 0)], (), ())
+    view = flow.copy(A, (0, 0), True)
+    assert flow.mode is None and not view.running
+
+
+@pytest.mark.parametrize("running,pressed", [("current", "current"), ("all", "all"), ("current", "all")])
+def test_same_key_and_record_all_go_on(flow, running, pressed):
+    flow.record(running, tab("Solo 2", ONE, TWO), at(0))
+    flow.copy(A, (0, 0), True)
+    assert not flow.make_way(pressed)
+    assert places(flow.record(pressed, tab("Solo 2", ONE, TWO), at(1)).green) == [(0, 0)] and flow.mode == pressed

@@ -10,7 +10,6 @@ from ledger.store import Round, Store, Tab
 from ledger.tabs import GridItem, StripTab, TabReading
 
 GROUPS = ("Solo", "Guild")
-ACTION = {"current": "record_tab", "all": "record_all"}
 NEW_PRICE = ". New price? Copy that item again"
 STOPPED = "Recording stopped. Everything copied is kept"
 
@@ -45,13 +44,14 @@ class Flow:
     def mode(self) -> str | None:
         return self.store.data.round.mode if self.store.data.round else None
 
+    def make_way(self, mode: str | None) -> View | None:
+        """The latest key counts: a recording that another key started ends. Record all only widens Record tab."""
+        return self.stop() if self.mode and mode not in (self.mode, "all") else None
+
     def record(self, mode: str, reading: TabReading, now: datetime) -> View:
         """Start a full recording, or continue the running one."""
         self.recorder.refuse_other_light(reading)
-        if self.mode == "all" and mode == "current":
-            if self._is_done(reading.name):
-                self._tab(reading.name).recorded_at = now  # everything older is red again
-        elif self.store.data.round:
+        if self.store.data.round:
             self.store.data.round.mode = mode
         else:
             self.store.data.round = Round(mode, now)
@@ -59,13 +59,7 @@ class Flow:
         return self._show(self.recorder.press(reading, now))
 
     def check(self, reading: TabReading, now: datetime) -> View:
-        """Quick check: only new items are red. A running recording is left alone."""
-        if self.mode:
-            if not self.recorder.is_on(reading.name):
-                self.leave_grid()
-            button = {"current": "Record tab", "all": "Record all"}[self.mode]
-            key = self._key_of(ACTION[self.mode])
-            return replace(self._view, message=f"A recording is running. Press {key}. Click {button} to stop")
+        """Quick check: only new items are red."""
         self._strip = reading.strip
         return self._show(self.recorder.press(reading, now))
 

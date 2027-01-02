@@ -818,12 +818,6 @@ def test_price_list_saved_off_all_screens_opens_at_its_default(w):
     assert w.prices.rect_now == w.c._default_prices()
 
 
-def test_running_recording_says_how_to_stop_it(w, merchant):
-    w.key("record_all", merchant)
-    w.key("check")
-    assert "Click Record all to stop" in w.message
-
-
 @pytest.mark.parametrize("action,names,end", [
     ("record_tab", ["Solo 7"], "Recording stopped"),
     ("record_all", [f"Solo {n}" for n in range(1, 8)] + ["Guild 1", "Guild 2", "Guild 3"], "All"),
@@ -1018,3 +1012,55 @@ def test_no_reminder_while_recording(w, merchant, history):
     w.game = GAME
     w.c.game_tick()
     assert "last checked" not in w.message
+
+
+# The latest key counts
+
+
+def lit(w):
+    return [action for action, button in w.bar.buttons.items() if button.property("state") == "running"]
+
+
+@pytest.mark.parametrize("running", ["record_tab", "record_all"])
+def test_check_takes_over_from_a_recording(w, merchant, running):
+    finished(w, merchant)
+    tab = few_items(merchant, 2)
+    w.key(running, tab)
+    assert len(w.view.red) == 2 and lit(w) == [running]
+    w.key("check", tab)
+    assert w.view.red == () and len(w.view.green) == 2 and lit(w) == []
+    w.copy(item(price="7 chaos").raw, (0, 0))
+    assert "new price 7 chaos" in w.message
+
+
+def test_record_tab_takes_over_from_record_all(w, merchant):
+    tab = few_items(merchant, 2)
+    w.key("record_all", tab)
+    w.key("record_tab", tab)
+    assert lit(w) == ["record_tab"] and w.view.bars == ()
+    w.copy(item().raw, (0, 0))
+    w.copy(item("Doom Loop Ruby").raw, (1, 0))
+    assert w.c.flow.mode is None and lit(w) == []
+
+
+def test_refused_check_ends_the_recording_too(w, merchant):
+    """Otherwise the next copy would go to the recording that was left."""
+    w.key("record_tab", merchant)
+    w.mouse = FIRST_SLOT
+    w.key("check")
+    assert "Move the mouse off the grid" in w.message and lit(w) == [] and w.view.red == ()
+    assert w.copy(item().raw, (0, 0)) == 0
+
+
+def test_check_of_the_sales_list_ends_the_recording(w, merchant, history):
+    w.key("record_all", merchant)
+    w.key("check", history)
+    assert w.overlay.labels and w.c.flow.mode is None and lit(w) == []
+
+
+@pytest.mark.parametrize("action", ["prices", "overlay"])
+def test_showing_and_hiding_ends_no_recording(w, merchant, action):
+    w.key("record_all", merchant)
+    w.key(action)
+    w.key(action)
+    assert w.c.flow.mode == "all" and lit(w) == ["record_all"]

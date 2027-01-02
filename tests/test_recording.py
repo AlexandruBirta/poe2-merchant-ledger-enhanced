@@ -160,13 +160,14 @@ def test_quick_check_reds_only_new_items(store, rec):
     assert rec.copy(B, (1, 0), True).complete
 
 
-def test_quick_check_does_not_complete_an_interrupted_recording(store, rec):
+def test_quick_check_after_an_interrupted_recording_is_as_before_it(store, rec):
+    """Nothing was lost, so F7 does not ask for known items again."""
     full(store)
     record(rec, "Guild 3", (cell(0), A))
     full(store, 10)
     rec.press(reading("Guild 3", cell(0)), at(10))
     store.data.round = None
-    assert not rec.press(reading("Guild 3", cell(0)), at(11)).complete
+    assert rec.press(reading("Guild 3", cell(0)), at(11)).complete
 
 
 def test_quick_check_marks_empty_slots(store, rec):

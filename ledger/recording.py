@@ -107,9 +107,6 @@ class Recorder:
         stored.item, stored.recorded_at = item, self._pressed_at
         return f"new price {price_text(item)}"
 
-    def is_on(self, name: str) -> bool:
-        return self.active and self._tab is not None and self._tab.name == name
-
     def pause(self) -> Outcome:
         self.active = self.only_prices = False
         return Outcome("Paused. When the tab is open, press the key again")
@@ -235,7 +232,8 @@ class Recorder:
                 break
 
     def _is_green(self, stored: StoredItem) -> bool:
-        since = self._tab.recorded_at
+        """Only a running recording asks for every item again."""
+        since = self._tab.recorded_at if self.store.data.round else None
         return stored.item is not None and (since is None or stored.recorded_at >= since)
 
     def _is_twin(self, item: Item, stored: StoredItem) -> bool:

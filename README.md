@@ -124,6 +124,8 @@ has been listed.
 
 The keys work only while the game is in front. Change them in **Settings**: click a field and press the new key.
 
+- 🥇 **The latest key counts.** **F7** or **F8** ends a recording that another key started. Everything copied is kept, and **F7** then
+  shows only new items in red. **F10** during **F8** goes on with that tab and adds the others. **F11** and **F3** end nothing.
 - 🔁 **Key already used by another button?** The two swap their keys.
 - 🔴 **Key used by another program?** The field says so. Choose another one.
 - ↩️ **Reset keys** brings back the keys in the table above.
@@ -209,7 +211,6 @@ Open the app's window → **Help**. Each line with a ✗ says what to do.
 | `Could not tell these rows apart` | Scroll a little so that different items are visible, then press F7 again |
 | `Rows were skipped` | Scroll up until about 3 rows you have already read are visible |
 | `The list was scrolled` | Press F7 with the mouse beside the list, then hover over the row and press F7 again |
-| `A recording is running` | Go on with the key shown, or click the lit button on the bar to stop |
 | Ctrl+C does not turn an item green | Keep the mouse still on the item and press briefly, do not hold the keys. For a second try, wait a second |
 | `Modifier details are missing` | Try Ctrl+Alt+C |
 | Renamed or deleted a merchant tab | Window → **Items** → choose the old name → **This tab does not exist any more** |

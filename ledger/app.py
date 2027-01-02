@@ -311,6 +311,9 @@ class Controller(QObject):
         self._on = True
         position = self._mouse(game)
         picture = self._capture(game, (self.overlay, self.bar, self.prices))
+        ended = self.flow.make_way(READ[action])
+        if ended:
+            self._show(ended)
         problem = self._find_layout(picture)
         layout = self._layout or expected_layout(picture.width, picture.height)
         self._place_bar()
