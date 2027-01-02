@@ -208,6 +208,11 @@ def slot_difference(pixels: np.ndarray, col: int, row: int, empty: np.ndarray) -
 
 def line_share(light: np.ndarray, col: int, row: int, across: bool) -> float:
     """How much of the line at the left (or, if across, top) edge of a slot looks like an item border."""
+    return _line(light, col, row, across)[0]
+
+
+def _line(light: np.ndarray, col: int, row: int, across: bool) -> tuple[float, int]:
+    """The same share, and where the line lies in the 13 pixels around the edge."""
     x, y = GRID_X + col * PITCH, GRID_Y + row * PITCH
     if across:
         band = light[y - 6 : y + 7, x + 3 : x + 67].T
@@ -217,7 +222,7 @@ def line_share(light: np.ndarray, col: int, row: int, across: bool) -> float:
     shares = []
     for at in (4, 5, 6):
         line, before, after = band[:, at], band[:, at - 1], band[:, at + 1]
-        shares.append(float(((line > before + 15) & (line > after + 15)).mean()))
+        shares.append((float(((line > before + 15) & (line > after + 15)).mean()), at))
     return max(shares)
 
 
@@ -302,34 +307,48 @@ def _joined(
         ):
             if near not in used or near in group:
                 continue
-            broken = line_share(light, *edge, across) < BORDER_MIN
-            if broken or (across and (_art_crosses(pixels, *edge) or _handle_crosses(pixels, used, *edge))):
+            share, at = _line(light, *edge, across)
+            crossed = across and (_art_crosses(pixels, *edge, at) or _handle_crosses(pixels, used, *edge, at))
+            if share < BORDER_MIN or crossed:
                 group.add(near)
                 todo.append(near)
     return group
 
 
-def _art_crosses(pixels: np.ndarray, col: int, row: int) -> bool:
+def _art_crosses(pixels: np.ndarray, col: int, row: int, at: int) -> bool:
     """Does art go on below the line at the top of a slot?
 
     A dark staff is as bright as the line and does not break it. Only for lines across: side by side, two items can
     touch, and an item two slots wide has other lines that join it.
     """
     x = GRID_X + col * PITCH
-    return _goes_on(_art_near_line(pixels, x + 3, x + 67, row))
+    art = _art_near_line(pixels, x + 3, x + 67, row)
+    return _goes_on(art[at - 2], art[at + 3])
 
 
-def _handle_crosses(pixels: np.ndarray, used: set[tuple[int, int]], col: int, row: int) -> bool:
+def _handle_crosses(pixels: np.ndarray, used: set[tuple[int, int]], col: int, row: int, at: int) -> bool:
     """The same for a thin handle that runs along the line between two columns, where no slot is looked at."""
     for x, other in ((GRID_X + col * PITCH, col - 1), (GRID_X + (col + 1) * PITCH, col + 1)):
         if (other, row) in used and (other, row - 1) in used:
-            art = _art_near_line(pixels, x - 32, x + 32, row)
-            # The line down is no art. Only what shows on both sides of it also covers it.
-            art[:, 30:33] = (art[:, 29] & art[:, 33])[:, None]
-            art[:, :24] = art[:, 40:] = False
-            if art[:, 30:33].any() and _goes_on(art):
+            line, sides = GRID_Y + row * PITCH - 6 + at, (slice(x - 32, x), slice(x, x + 32))
+            above = np.hstack([_art(pixels[line - 9 : line - 1, side])[-1] for side in sides])
+            below = np.hstack([_art(pixels[line + 3 : line + 11, side])[0] for side in sides])
+            for part in (above, below):
+                part[31] = part[30] & part[32]  # the line down is no art, but what shows on both sides of it covers it
+                part[:24] = part[40:] = False
+            if above[31] and below[31] and _goes_on(above, below):
                 return True
     return False
+
+
+def _art(part: np.ndarray) -> np.ndarray:
+    """What differs from the background: its one flat colour is the most common one, also behind a large item.
+
+    Each side of a line is looked at alone, because one item can be red and the one beside it blue.
+    """
+    _, where, count = np.unique(part.reshape(-1, 3) // 8, axis=0, return_inverse=True, return_counts=True)
+    background = part.reshape(-1, 3)[where.reshape(-1) == count.argmax()].mean(axis=0)
+    return np.abs(part - background).sum(axis=2) > 24
 
 
 def _art_near_line(pixels: np.ndarray, left: int, right: int, row: int) -> np.ndarray:
@@ -338,14 +357,12 @@ def _art_near_line(pixels: np.ndarray, left: int, right: int, row: int) -> np.nd
     return np.abs(band - np.median(band, axis=1, keepdims=True)).sum(axis=2) > 24
 
 
-def _goes_on(art: np.ndarray) -> bool:
-    for at in (4, 5, 6):  # as in line_share
-        above, below = art[at - 2], art[at + 3].copy()
-        below[1:] |= art[at + 3][:-1]  # art may lean by a pixel
-        below[:-1] |= art[at + 3][1:]
-        if (above & below).sum() >= CROSSING_MIN:
-            return True
-    return False
+def _goes_on(above: np.ndarray, below: np.ndarray) -> bool:
+    """Only right beside the line. One pixel further away, two items that nearly touch would look like one."""
+    leaning = below.copy()  # art may lean by a pixel
+    leaning[1:] |= below[:-1]
+    leaning[:-1] |= below[1:]
+    return bool((above & leaning).sum() >= CROSSING_MIN)
 
 
 def _item(window: Image.Image, group: set[tuple[int, int]], used: set[tuple[int, int]]) -> GridItem:

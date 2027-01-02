@@ -15,6 +15,9 @@ at the top of `tabs.py`, `history.py` and `layout.py`. Measure again before you 
   crosses a line joins two slots (`BORDER_MIN` 0.92, `CROSSING_MIN` 4), and items are always rectangles, which adds corners without art.
 - A dark staff is as bright as the line and does not break it, so the reader also looks for art on both sides of a line across. Not for
   lines between items side by side: those can touch. A thin handle can also lie exactly on the line between two columns.
+- Two items above each other can nearly touch, so art counts as crossing only directly beside the line. Items side by side can have
+  different backgrounds (red and blue), so each side is compared with its own. `test_any_arrangement_of_real_items` shuffles real items:
+  before this was added, about 12% of densely filled tabs were read wrongly.
 - The game's list of all tabs can stay open beside the grid (x 917 to 1037, from y 170, 31.5 px a row). A red arrow marks the open tab.
   A click there opens another tab, so the mouse there pauses the recording, as in the strip. Only the open tab's own name does not.
 - Equal icons do not mean equal items. Only the copied text does.

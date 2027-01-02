@@ -1,3 +1,6 @@
+import random
+
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
@@ -120,6 +123,8 @@ def test_no_merchant():
 GUILD2 = [(col, 0, 2, 3) for col in range(0, 12, 2)] + [(col, 3, 2, 3) for col in range(2, 12, 2)]
 GUILD2 += [(col, 9, 1, 3) for col in range(5)]
 GUILD2_ROBE = [(col, row, 2, 3) for row in (0, 3) for col in range(0, 12, 2)] + [(col, 9, 1, 3) for col in range(6)]
+GUILD1 = [(col, 0, 2, 4) for col in range(0, 12, 2)] + [(col, 4, 2, 4) for col in range(0, 8, 2)]
+GUILD1 += [(col, 8, 1, 4) for col in range(6)]
 SOLO3 = [(col, 0, 2, 3) for col in range(0, 12, 2)] + [(col, 3, 2, 3) for col in range(0, 8, 2)]
 
 
@@ -132,6 +137,12 @@ def test_large_items_with_empty_corners(image, name, expected, request):
     """The game draws its grid over every item, so a corner without art looks like a slot of its own."""
     found = read_tab(request.getfixturevalue(image))
     assert (found.name, shapes(found.items)) == (name, expected)
+
+
+def test_red_item_beside_a_blue_one_above_two_others(img_red_blue):
+    """Two backgrounds side by side are no handle that joins the items above with those below."""
+    found = read_tab(img_red_blue)
+    assert (found.name, shapes(found.items)) == ("Guild 1", GUILD1)
 
 
 def test_grey_art_that_hides_the_coloured_background(img_grey_robe):
@@ -183,3 +194,82 @@ def test_two_items_side_by_side_above_two_others_stay_four(img_weapons):
 def test_tab_list_beside_the_grid(img_armours, img_f):
     assert read_tab_list(img_armours) == (10, 2)  # ten tabs, the third is open
     assert read_tab_list(img_f) == (0, None)
+
+
+@pytest.mark.parametrize("image", ["img_grey_robe", "img_weapons", "img_armours", "img_a"])
+@pytest.mark.parametrize("kind", ["popup", "dark", "darker"])
+def test_popup_anywhere_is_refused_or_changes_nothing(image, kind, img_d, request):
+    """An item under a popup must never be missing or look like another one, because that would be a false sale."""
+    clean = request.getfixturevalue(image)
+    icons = {(i.col, i.row, i.w, i.h): i.icon for i in read_grid(clean)}
+    refused, chance = 0, random.Random(image + kind)
+    for _ in range(25):
+        screen, x, y = clean.copy(), chance.randint(-500, 750), chance.randint(-100, 950)
+        if kind == "popup":
+            screen.paste(img_d, (x, y))
+        else:
+            box = (max(x, 0), max(y, 0), min(x + 600, screen.width), min(y + 400, screen.height))
+            under = screen.crop(box)
+            screen.paste(
+                Image.blend(under, Image.new("RGB", under.size, (4, 4, 4)), 0.8 if kind == "dark" else 0.95), box
+            )
+        try:
+            found = read_grid(screen)
+        except ReadError:
+            refused += 1
+            continue
+        assert {(i.col, i.row, i.w, i.h) for i in found} == set(icons), (x, y)
+        assert all(icon_difference(i.icon, icons[i.col, i.row, i.w, i.h]) <= SAME_ICON for i in found), (x, y)
+    assert refused >= 20
+
+
+@pytest.mark.parametrize("coloured,light,is_item", [
+    (0.45, 20, True), (0.35, 20, False), (0.35, 60, True),
+    (0.25, 60, True), (0.15, 60, False), (0.0, 60, False)])  # fmt: skip
+def test_limits_between_grey_art_and_a_popup(coloured, light, is_item):
+    """Dark grey around too little colour is a popup, lighter grey is art, and without colour nothing is an item."""
+    pixels = np.zeros((1070, 880, 3), dtype=int)
+    slot = pixels[216:286, 23:93]
+    slot[:] = light
+    ring = [(y, x) for y in range(3, 67) for x in range(3, 67) if min(y, x) < 6 or max(y, x) > 63]
+    for n, (y, x) in enumerate(ring):
+        slot[y, x] = (60, 0, 0) if n < coloured * len(ring) else (light, light, light)
+    if is_item:
+        assert tabs._is_used(pixels, 0, 0, tabs.empty_picture(None))
+    else:
+        with pytest.raises(ReadError, match="Move the mouse off the grid"):
+            tabs._is_used(pixels, 0, 0, tabs.empty_picture(None))
+
+
+def item_pictures(request):
+    """Real items with the grid lines at their left and top, as the game draws them."""
+    for image, places in (
+        ("img_weapons", GUILD2), ("img_armours", SOLO3), ("img_grey_robe", GUILD2_ROBE), ("img_red_blue", GUILD1),
+        ("img_b", [(col, row, 1, 1) for row in range(4) for col in range(8)]),
+    ):  # fmt: skip
+        picture = request.getfixturevalue(image)
+        for col, row, w, h in places:
+            x, y = 21 + col * 70, 214 + row * 70
+            # The first column and row stand at the border of the grid, which is no normal line.
+            skip_x, skip_y = 2 * (col == 0), 2 * (row == 0)
+            yield w, h, skip_x, skip_y, picture.crop((x + skip_x, y + skip_y, x + w * 70, y + h * 70))
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_any_arrangement_of_real_items(request, img_grey_robe, seed):
+    """Packed tightly, every item must keep its own outline, whatever stands beside, above or below it."""
+    chance, pictures = random.Random(seed), list(item_pictures(request))
+    empty = img_grey_robe.crop((21 + 6 * 70, 214 + 7 * 70, 21 + 7 * 70, 214 + 8 * 70))
+    for col in range(12):
+        for row in range(12):
+            img_grey_robe.paste(empty, (21 + col * 70, 214 + row * 70))
+    for _ in range(6):
+        screen, taken, expected = img_grey_robe.copy(), set(), []
+        for w, h, skip_x, skip_y, picture in chance.choices(pictures, k=70):
+            col, row = chance.randint(0, 12 - w), chance.randint(0, 12 - h)
+            slots = {(col + x, row + y) for x in range(w) for y in range(h)}
+            if not slots & taken:
+                taken |= slots
+                expected.append((col, row, w, h))
+                screen.paste(picture, (21 + col * 70 + skip_x, 214 + row * 70 + skip_y))
+        assert sorted(shapes(read_grid(screen))) == sorted(expected)

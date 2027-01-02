@@ -43,6 +43,7 @@ works without setup for 2560x1440; default look that can be changed; everything 
 | A held Ctrl+C was read twice and could confirm a second equal item by itself (1.2.0, found before release) | Windows repeats held keys |
 | A sale that arrived while scrolling through equal sales was stored once too often (1.2.0, found with simulated players) | The scrollbar alone proves nothing for a few equal rows. Ask to scroll instead |
 | A tab with a grey robe was refused with "Move the mouse off the grid", wherever the mouse was (after 1.2.0) | Grey art can cover the coloured background. Look at what covers it, not only at how much is left |
+| A red item beside a blue one, with two others below, was refused with the same message (after 1.2.0) | Two refused tabs in one day: shuffle real items instead of waiting for the next picture |
 
 ## Known limits, left on purpose
 
