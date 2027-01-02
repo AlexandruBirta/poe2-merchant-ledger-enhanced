@@ -31,6 +31,8 @@ Python 3.14 is recommended for users, 3.12 must keep working. Test both before a
 for the smallest size or `empty` for a new user. Look at the pictures after every change of the interface. For display scaling, set
 `QT_SCALE_FACTOR=1.5` first. `docs/images/window.png` is the Home page drawn this way.
 
+`python agents/draw_icon.py` draws `ledger/assets/app.ico`, the icon for shortcuts. Run it after changing the colours in `theme.py`.
+
 ## Traps
 
 - `git` keeps all text files as LF and `.bat` files as CRLF (`.gitattributes`). Python scripts that edit files on Windows must
