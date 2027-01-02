@@ -1064,3 +1064,68 @@ def test_showing_and_hiding_ends_no_recording(w, merchant, action):
     w.key(action)
     w.key(action)
     assert w.c.flow.mode == "all" and lit(w) == ["record_all"]
+
+
+KEYS = {"check": None, "record_tab": "current", "record_all": "all"}
+
+
+@pytest.mark.parametrize("first", KEYS)
+@pytest.mark.parametrize("second", KEYS)
+def test_every_pair_of_keys(w, merchant, first, second):
+    """One picture for each key, the second key decides, and the bar shows only its recording."""
+    tab = few_items(merchant, 3)
+    w.key(first, tab)
+    w.copy(item().raw, (0, 0))
+    w.mouse = OUTSIDE
+    w.key(second)
+    assert w.captures == 2 and w.c.flow.mode == KEYS[second]
+    assert lit(w) == ([second] if KEYS[second] else [])
+    assert bool(w.view.bars) == bool(w.bar.counter("record_all")) == (second == "record_all")
+    started_again = first != second == "record_tab" or (first, second) == ("check", "record_all")
+    assert len(w.view.green) == (0 if started_again else 1)
+    assert w.store.data.items[0].item == item()
+
+
+@pytest.mark.parametrize("second", ["check", "record_tab"])
+def test_bar_button_of_the_ended_recording_stops_nothing(w, merchant, second):
+    w.key("record_all", merchant)
+    w.key(second)
+    mode = w.c.flow.mode
+    w.c.click("record_all")
+    assert w.message == "Press F10 in the game" and w.c.flow.mode == mode
+
+
+def test_hover_ends_the_recording_and_still_settles_its_row(w, merchant, history, img_c):
+    name = "Chernobog's Pillar Blacksteel Tower Shield"
+    stored(w, "Guild 3", name, "4 chaos", stat=SHIELD_STATS), stored(w, "Solo 5", name, "4 chaos", stat="9% Life")
+    w.key("record_all", merchant)
+    w.key("record_all", history)  # refused, but the labels are on the screen
+    assert w.c.flow.mode == "all"
+    row = next(x.row for x in w.overlay.labels if "CHERNOBOG" in x.row.name.upper())
+    w.mouse = (1200, row.y + 10)
+    w.key("check", with_popup(history, img_c))
+    label = next(x for x in w.overlay.labels if "CHERNOBOG" in x.row.name.upper())
+    assert (label.text, label.confirmed) == ("Guild 3", True) and w.c.flow.mode is None and lit(w) == []
+
+
+@pytest.mark.parametrize("second,words", [("check", "Open a merchant tab or Sales History"),
+                                          ("record_tab", "Open a merchant tab first")])  # fmt: skip
+def test_key_with_nothing_open_ends_the_recording_and_says_what_to_open(w, merchant, second, words):
+    w.key("record_all", merchant)
+    w.key(second, Image.new("RGB", (2560, 1440)))
+    assert w.message == words and w.c.flow.mode is None and w.view.red == w.view.bars == ()
+
+
+def test_ended_recording_is_not_offered_after_a_restart(app, w, merchant):
+    w.key("record_all", merchant)
+    w.key("check")
+    again = World(w.store.path)
+    assert again.message == "" and lit(again) == []
+
+
+def test_no_key_counts_while_the_game_is_away(w, merchant):
+    """A key that reads nothing must not end anything either."""
+    w.key("record_all", merchant)
+    w.game = None
+    w.key("check")
+    assert w.c.flow.mode == "all" and w.captures == 1
